@@ -128,12 +128,12 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "image-to-pdf",
     title: "Gabung Gambar Jadi PDF di Browser (Tanpa Unggah)",
     intro:
-      "Gambar ke PDF menyusun hingga 20 gambar menjadi satu dokumen PDF dengan urutan yang bisa diseret atau diatur lewat tombol, rotasi per gambar, ukuran halaman A4/Letter/Legal atau ukuran gambar, orientasi, latar halaman, serta pilihan contain/cover. Pilih beberapa gambar sekaligus untuk diputar atau dihapus, dan tambahkan halaman sampul berisi judul/penulis bila perlu. Nomor halaman opsional. Seluruh proses berjalan lokal di browser.",
+      "Gambar ke PDF menyusun hingga 20 gambar menjadi satu dokumen PDF dengan urutan yang bisa diseret atau diatur lewat tombol, rotasi per gambar, pilihan 1/2/4 gambar per halaman, ukuran halaman A4/Letter/Legal atau ukuran gambar, orientasi, latar halaman, serta pilihan contain/cover. Pilih beberapa gambar sekaligus untuk diputar atau dihapus, dan tambahkan halaman sampul berisi judul/penulis bila perlu. Ringkasan menampilkan jumlah halaman dan perkiraan kasar ukuran hasil sebelum dibuat. Seluruh proses berjalan lokal di browser.",
     steps: [
       "Pilih hingga 20 gambar dari perangkat Anda.",
       "Susun urutan dengan menyeret kartu atau tombol naik/turun; centang beberapa gambar untuk memutar atau menghapusnya sekaligus.",
-      "Pilih ukuran halaman A4, Letter, Legal, atau sesuaikan dengan gambar; atur orientasi, tepi, mode contain/cover, dan warna latar.",
-      "Isi judul/penulis, aktifkan nomor halaman dan/atau halaman sampul bila perlu, lalu buat dan unduh PDF.",
+      "Pilih ukuran halaman A4, Letter, Legal, atau sesuaikan dengan gambar; atur jumlah gambar per halaman, orientasi, tepi, mode contain/cover, dan warna latar.",
+      "Periksa jumlah halaman/perkiraan ukuran, isi judul/penulis, aktifkan nomor halaman dan/atau halaman sampul bila perlu, lalu buat dan unduh PDF.",
     ],
     useCases: [
       "Menggabungkan foto tugas atau dokumen menjadi satu PDF.",
@@ -158,9 +158,14 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
           "Bisa. Pilih A4, Letter, Legal, atau opsi sesuaikan dengan ukuran gambar. Untuk halaman berukuran tetap, orientasi Potret, Lanskap, atau Otomatis (mengikuti rasio gambar) dapat dipilih. Margin dapat diatur untuk opsi halaman berukuran tetap.",
       },
       {
+        question: "Apakah bisa menaruh beberapa gambar dalam satu halaman?",
+        answer:
+          "Bisa untuk halaman berukuran tetap: pilih 2 atau 4 gambar per halaman. Dua gambar disusun vertikal pada halaman potret dan horizontal pada halaman lanskap; empat gambar memakai grid 2×2 dengan jarak antar sel. Mode contain/cover berlaku pada tiap sel. Opsi ini tidak tersedia saat halaman mengikuti ukuran gambar; pada orientasi otomatis, orientasi halaman mengikuti gambar pertama di halaman tersebut.",
+      },
+      {
         question: "Bagaimana mengubah urutan atau mengelola banyak gambar?",
         answer:
-          "Seret kartu gambar ke posisi baru, atau gunakan tombol naik/turun sebagai alternatif keyboard. Centang beberapa gambar (atau Pilih semua) lalu putar 90° atau hapus sekaligus; perubahan urutan dan rotasi langsung membatalkan hasil PDF sebelumnya.",
+          "Seret kartu gambar ke posisi baru, atau gunakan tombol naik/turun sebagai alternatif keyboard. Centang beberapa gambar (atau Pilih semua) lalu putar 90° atau hapus sekaligus; perubahan urutan, rotasi, atau daftar gambar langsung membatalkan hasil PDF sebelumnya.",
       },
       {
         question: "Apakah bisa menambahkan halaman sampul?",
@@ -170,12 +175,17 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
       {
         question: "Bagaimana mengatur rotasi dan crop gambar?",
         answer:
-          "Gunakan tombol putar pada tiap gambar untuk memutar 90°. Mode Contain memuat seluruh gambar dan mengisi ruang kosong dengan warna latar; mode Cover memenuhi area halaman dan memotong tepi yang berlebih. Mode Cover tidak tersedia saat halaman mengikuti ukuran gambar.",
+          "Gunakan tombol putar pada tiap gambar untuk memutar 90°. Mode Contain memuat seluruh gambar dan mengisi ruang kosong dengan warna latar; mode Cover memenuhi area sel dan memotong tepi yang berlebih. Saat memakai 2/4 gambar per halaman, pengaturan ini berlaku pada tiap sel. Mode Cover tidak tersedia saat halaman mengikuti ukuran gambar.",
       },
       {
         question: "Apa yang terjadi pada gambar transparan?",
         answer:
           "Gambar transparan ditempatkan di atas warna latar halaman yang Anda pilih (default putih), sehingga tampilannya konsisten saat PDF dibuka di pembaca mana pun.",
+      },
+      {
+        question: "Apakah ukuran PDF bisa diperkirakan sebelum dibuat?",
+        answer:
+          "Ringkasan di dekat tombol Buat PDF menampilkan jumlah halaman pasti dan rentang perkiraan kasar ukuran hasil berdasarkan ukuran berkas input serta jumlah halaman. Ukuran pasti baru muncul setelah PDF selesai dibuat karena kompresi bergantung pada isi piksel; angka perkiraan bisa berbeda.",
       },
       {
         question: "Apakah gambar atau PDF dikirim ke server?",

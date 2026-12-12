@@ -19,17 +19,22 @@ import { Button, ButtonAnchor } from "@/components/ui/button";
 import {
   IMAGE_ACCEPT_ATTR,
   IMAGE_LIMITS,
+  PDF_IMAGES_PER_PAGE_OPTIONS,
   PDF_PAGE_PRESETS,
   buildOutputName,
   computeCanvasSize,
   computeFitGeometry,
   computeTargetSize,
+  estimatePdfSizeRange,
   fitImageOnPage,
   formatBytes,
   hexToRgbUnit,
   isPdfSignature,
   isValidHexColor,
   normalizePdfRotation,
+  pdfCellRect,
+  pdfGrid,
+  pdfPageCount,
   readableTextColor,
   resolvePageSize,
   reorderById,
@@ -37,6 +42,7 @@ import {
   validateImageDimensions,
   validateImageFile,
   type PageOrientation,
+  type PdfImagesPerPage,
   type PdfRotation,
 } from "@/lib/tools/image-tool-pure";
 import {
@@ -44,6 +50,7 @@ import {
   createCanvas,
   decodeImageFile,
   preflightImageFile,
+  type DecodedImage,
 } from "@/lib/tools/image-client";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +63,8 @@ type Item = {
   file: File;
   previewUrl: string;
   rotation: PdfRotation;
+  width: number;
+  height: number;
 };
 type Result = { url: string; name: string; size: number; pages: number };
 
@@ -105,6 +114,7 @@ function makeId(): string {
 export function ImageToPdfTool() {
   const [items, setItems] = useState<Item[]>([]);
   const [pageMode, setPageMode] = useState<PageMode>("a4");
+  const [imagesPerPage, setImagesPerPage] = useState<PdfImagesPerPage>(1);
   const [orientation, setOrientation] = useState<PageOrientation>("portrait");
   const [margin, setMargin] = useState(24);
   const [fitMode, setFitMode] = useState<FitMode>("contain");
@@ -160,17 +170,23 @@ export function ImageToPdfTool() {
       }
       try {
         // Wajib sebelum object URL preview: elemen <img> dapat mendekode URL itu.
-        await preflightImageFile(f);
+        const header = await preflightImageFile(f);
+        const previewUrl = URL.createObjectURL(f);
+        previewsRef.current.add(previewUrl);
+        accepted.push({
+          id: makeId(),
+          file: f,
+          previewUrl,
+          rotation: 0,
+          width: header.width,
+          height: header.height,
+        });
+        count += 1;
       } catch (cause) {
         problems.push(
           `${f.name}: ${cause instanceof Error ? cause.message : "Header gambar tidak dapat dibaca."}`,
         );
-        continue;
       }
-      const previewUrl = URL.createObjectURL(f);
-      previewsRef.current.add(previewUrl);
-      accepted.push({ id: makeId(), file: f, previewUrl, rotation: 0 });
-      count += 1;
     }
 
     if (accepted.length > 0) {
@@ -382,112 +398,67 @@ export function ImageToPdfTool() {
         }
       }
 
-      let done = 0;
-      for (const item of items) {
-        await preflightImageFile(item.file);
-        const decoded = await decodeImageFile(item.file);
-        try {
-          const dimCheck = validateImageDimensions(decoded.width, decoded.height);
-          if (!dimCheck.ok) throw new Error(dimCheck.reason);
-          const rotation = normalizePdfRotation(item.rotation);
-          const rotated = rotateSize(decoded.width, decoded.height, rotation);
-          const useJpeg = item.file.type === "image/jpeg";
+      const perPage: PdfImagesPerPage = pageMode === "fit" ? 1 : imagesPerPage;
+      const pageCount = pdfPageCount(items.length, perPage, coverPage);
+      const pageGroups: Item[][] = [];
+      for (let i = 0; i < items.length; i += perPage) {
+        pageGroups.push(items.slice(i, i + perPage));
+      }
 
+      let done = 0;
+      for (let pageIndex = 0; pageIndex < pageGroups.length; pageIndex += 1) {
+        const group = pageGroups[pageIndex];
+        const first = group[0];
+        let firstDecoded: DecodedImage | null = null;
+        try {
           let pageW: number;
           let pageH: number;
-          if (pageMode === "fit") {
-            const target = computeTargetSize(
-              rotated.width,
-              rotated.height,
-              IMAGE_LIMITS.maxOutputDimension,
+          if (pageMode === "fit" || orientation === "auto") {
+            // Ukuran/orientasi halaman harus mengikuti gambar setelah decode
+            // (termasuk orientasi EXIF), bukan dimensi mentah header.
+            await preflightImageFile(first.file);
+            firstDecoded = await decodeImageFile(first.file);
+            const firstCheck = validateImageDimensions(
+              firstDecoded.width,
+              firstDecoded.height,
             );
-            pageW = target.width;
-            pageH = target.height;
+            if (!firstCheck.ok) throw new Error(firstCheck.reason);
+            const firstRotated = rotateSize(
+              firstDecoded.width,
+              firstDecoded.height,
+              first.rotation,
+            );
+            if (pageMode === "fit") {
+              const target = computeTargetSize(
+                firstRotated.width,
+                firstRotated.height,
+                IMAGE_LIMITS.maxOutputDimension,
+              );
+              pageW = target.width;
+              pageH = target.height;
+            } else {
+              const size = resolvePageSize(
+                PDF_PAGE_PRESETS[pageMode],
+                orientation,
+                firstRotated.width,
+                firstRotated.height,
+              );
+              pageW = size.width;
+              pageH = size.height;
+            }
           } else {
             const size = resolvePageSize(
               PDF_PAGE_PRESETS[pageMode],
               orientation,
-              rotated.width,
-              rotated.height,
+              1,
+              1,
             );
             pageW = size.width;
             pageH = size.height;
           }
 
           const pageMargin = pageMode === "fit" ? 0 : margin;
-          const contentW = Math.max(1, pageW - pageMargin * 2);
-          const contentH = Math.max(1, pageH - pageMargin * 2);
-          const useCover = pageMode !== "fit" && fitMode === "cover";
-
-          let canvasW: number;
-          let canvasH: number;
-          let crop: ReturnType<typeof computeFitGeometry> | null = null;
-          if (useCover) {
-            // Kanvas mengikuti rasio area konten agar cover hanya memotong tepi.
-            const box = computeCanvasSize(
-              rotated.width,
-              rotated.height,
-              IMAGE_LIMITS.maxOutputDimension,
-              contentW / contentH,
-            );
-            canvasW = box.width;
-            canvasH = box.height;
-            crop = computeFitGeometry(
-              rotated.width,
-              rotated.height,
-              canvasW,
-              canvasH,
-              "cover",
-            );
-          } else {
-            const target = computeTargetSize(
-              rotated.width,
-              rotated.height,
-              IMAGE_LIMITS.maxOutputDimension,
-            );
-            canvasW = target.width;
-            canvasH = target.height;
-          }
-
-          const canvas = createCanvas(canvasW, canvasH);
-          const ctx = canvas.getContext("2d");
-          if (!ctx) throw new Error("Kanvas gambar tidak tersedia di browser ini.");
-          if (useJpeg) {
-            // JPEG tak mendukung alfa → latar halaman agar transparan tidak jadi hitam.
-            ctx.fillStyle = background;
-            ctx.fillRect(0, 0, canvasW, canvasH);
-          }
-
-          ctx.save();
-          if (crop) {
-            const scaleX = canvasW / crop.sw;
-            const scaleY = canvasH / crop.sh;
-            ctx.translate(-crop.sx * scaleX, -crop.sy * scaleY);
-            ctx.scale(scaleX, scaleY);
-          } else {
-            ctx.scale(canvasW / rotated.width, canvasH / rotated.height);
-          }
-          if (rotation === 90) {
-            ctx.translate(rotated.width, 0);
-            ctx.rotate(Math.PI / 2);
-          } else if (rotation === 180) {
-            ctx.translate(rotated.width, rotated.height);
-            ctx.rotate(Math.PI);
-          } else if (rotation === 270) {
-            ctx.translate(0, rotated.height);
-            ctx.rotate(-Math.PI / 2);
-          }
-          ctx.drawImage(decoded.source, 0, 0);
-          ctx.restore();
-
-          const blob = await canvasToBlob(
-            canvas,
-            useJpeg ? "image/jpeg" : "image/png",
-            useJpeg ? 0.92 : undefined,
-          );
-          const bytes = new Uint8Array(await blob.arrayBuffer());
-          const embedded = useJpeg ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
-
+          const grid = pdfGrid(perPage, pageW, pageH);
           const page = pdf.addPage([pageW, pageH]);
           page.drawRectangle({
             x: 0,
@@ -496,24 +467,131 @@ export function ImageToPdfTool() {
             height: pageH,
             color: pageBackground,
           });
-          const fit = fitImageOnPage(
-            embedded.width,
-            embedded.height,
-            pageW,
-            pageH,
-            pageMargin,
-          );
-          page.drawImage(embedded, {
-            x: fit.x,
-            y: fit.y,
-            width: fit.width,
-            height: fit.height,
-          });
+
+          for (let cellIndex = 0; cellIndex < group.length; cellIndex += 1) {
+            const item = group[cellIndex];
+            let decoded: DecodedImage;
+            if (cellIndex === 0 && firstDecoded) {
+              decoded = firstDecoded;
+              firstDecoded = null;
+            } else {
+              await preflightImageFile(item.file);
+              decoded = await decodeImageFile(item.file);
+            }
+            try {
+              const dimCheck = validateImageDimensions(decoded.width, decoded.height);
+              if (!dimCheck.ok) throw new Error(dimCheck.reason);
+              const rotation = normalizePdfRotation(item.rotation);
+              const rotated = rotateSize(decoded.width, decoded.height, rotation);
+              const useJpeg = item.file.type === "image/jpeg";
+
+              const cell = pdfCellRect(
+                pageW,
+                pageH,
+                pageMargin,
+                grid.columns,
+                grid.rows,
+                cellIndex,
+              );
+              const contentW = cell.width;
+              const contentH = cell.height;
+              const useCover = pageMode !== "fit" && fitMode === "cover";
+
+              let canvasW: number;
+              let canvasH: number;
+              let crop: ReturnType<typeof computeFitGeometry> | null = null;
+              if (useCover) {
+                // Kanvas mengikuti rasio sel agar cover hanya memotong tepi.
+                const box = computeCanvasSize(
+                  rotated.width,
+                  rotated.height,
+                  IMAGE_LIMITS.maxOutputDimension,
+                  contentW / contentH,
+                );
+                canvasW = box.width;
+                canvasH = box.height;
+                crop = computeFitGeometry(
+                  rotated.width,
+                  rotated.height,
+                  canvasW,
+                  canvasH,
+                  "cover",
+                );
+              } else {
+                const target = computeTargetSize(
+                  rotated.width,
+                  rotated.height,
+                  IMAGE_LIMITS.maxOutputDimension,
+                );
+                canvasW = target.width;
+                canvasH = target.height;
+              }
+
+              const canvas = createCanvas(canvasW, canvasH);
+              const ctx = canvas.getContext("2d");
+              if (!ctx) throw new Error("Kanvas gambar tidak tersedia di browser ini.");
+              if (useJpeg) {
+                // JPEG tak mendukung alfa → latar halaman agar transparan tidak jadi hitam.
+                ctx.fillStyle = background;
+                ctx.fillRect(0, 0, canvasW, canvasH);
+              }
+
+              ctx.save();
+              if (crop) {
+                const scaleX = canvasW / crop.sw;
+                const scaleY = canvasH / crop.sh;
+                ctx.translate(-crop.sx * scaleX, -crop.sy * scaleY);
+                ctx.scale(scaleX, scaleY);
+              } else {
+                ctx.scale(canvasW / rotated.width, canvasH / rotated.height);
+              }
+              if (rotation === 90) {
+                ctx.translate(rotated.width, 0);
+                ctx.rotate(Math.PI / 2);
+              } else if (rotation === 180) {
+                ctx.translate(rotated.width, rotated.height);
+                ctx.rotate(Math.PI);
+              } else if (rotation === 270) {
+                ctx.translate(0, rotated.height);
+                ctx.rotate(-Math.PI / 2);
+              }
+              ctx.drawImage(decoded.source, 0, 0);
+              ctx.restore();
+
+              const blob = await canvasToBlob(
+                canvas,
+                useJpeg ? "image/jpeg" : "image/png",
+                useJpeg ? 0.92 : undefined,
+              );
+              const bytes = new Uint8Array(await blob.arrayBuffer());
+              const embedded = useJpeg
+                ? await pdf.embedJpg(bytes)
+                : await pdf.embedPng(bytes);
+
+              const fit = fitImageOnPage(
+                embedded.width,
+                embedded.height,
+                contentW,
+                contentH,
+                0,
+              );
+              page.drawImage(embedded, {
+                x: cell.x + fit.x,
+                y: cell.y + fit.y,
+                width: fit.width,
+                height: fit.height,
+              });
+            } finally {
+              decoded.release();
+            }
+            done += 1;
+            setProgress({ done, total: items.length });
+          }
 
           if (pageNumberFont) {
             // Sampul tidak bernomor, tetapi tetap dihitung dalam total halaman.
             const pageOffset = coverPage ? 1 : 0;
-            const label = `${done + 1 + pageOffset} / ${items.length + pageOffset}`;
+            const label = `${pageIndex + 1 + pageOffset} / ${pageCount}`;
             const size = 9;
             const textWidth = pageNumberFont.widthOfTextAtSize(label, size);
             page.drawText(label, {
@@ -525,10 +603,8 @@ export function ImageToPdfTool() {
             });
           }
         } finally {
-          decoded.release();
+          firstDecoded?.release();
         }
-        done += 1;
-        setProgress({ done, total: items.length });
       }
 
       const bytes = await pdf.save();
@@ -563,7 +639,12 @@ export function ImageToPdfTool() {
   const backgroundValid = isValidHexColor(background);
   const totalInputBytes = items.reduce((sum, item) => sum + item.file.size, 0);
   const allSelected = items.length > 0 && selectedIds.size === items.length;
-  const totalPages = items.length + (coverPage ? 1 : 0);
+  const perPage: PdfImagesPerPage = pageMode === "fit" ? 1 : imagesPerPage;
+  const totalPages = pdfPageCount(items.length, perPage, coverPage);
+  const sizeEstimate = estimatePdfSizeRange(
+    items.map((item) => ({ bytes: item.file.size, type: item.file.type })),
+    totalPages,
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -592,6 +673,7 @@ export function ImageToPdfTool() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-semibold text-secondary">
               {items.length} gambar · urutan atas ke bawah
+              {perPage > 1 ? ` · ${perPage}/halaman` : ""}
             </p>
             <button
               type="button"
@@ -747,7 +829,9 @@ export function ImageToPdfTool() {
               <select
                 value={pageMode}
                 onChange={(e) => {
-                  setPageMode(e.target.value as PageMode);
+                  const nextMode = e.target.value as PageMode;
+                  setPageMode(nextMode);
+                  if (nextMode === "fit") setImagesPerPage(1);
                   clearResult();
                 }}
                 disabled={working}
@@ -786,7 +870,43 @@ export function ImageToPdfTool() {
               <span className="text-[11px] text-muted">
                 {pageMode === "fit"
                   ? "Ukuran halaman mengikuti gambar."
-                  : "Otomatis mengikuti rasio tiap gambar."}
+                  : perPage > 1
+                    ? "Otomatis mengikuti gambar pertama tiap halaman."
+                    : "Otomatis mengikuti rasio tiap gambar."}
+              </span>
+            </label>
+
+            <label
+              className={cn(
+                "flex flex-col gap-2 rounded-2xl border border-slate-200 p-4",
+                pageMode === "fit" && "opacity-50",
+              )}
+            >
+              <span className="text-xs font-semibold text-secondary">
+                Gambar per halaman
+              </span>
+              <select
+                aria-label="Gambar per halaman"
+                value={imagesPerPage}
+                onChange={(e) => {
+                  setImagesPerPage(Number(e.target.value) as PdfImagesPerPage);
+                  clearResult();
+                }}
+                disabled={working || pageMode === "fit"}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              >
+                {PDF_IMAGES_PER_PAGE_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value} gambar
+                  </option>
+                ))}
+              </select>
+              <span className="text-[11px] text-muted">
+                {pageMode === "fit"
+                  ? "Tidak tersedia saat halaman mengikuti ukuran gambar."
+                  : imagesPerPage === 1
+                    ? "Satu gambar memenuhi area konten."
+                    : `${imagesPerPage} gambar dalam sel terpisah; otomatis mengikuti gambar pertama.`}
               </span>
             </label>
 
@@ -849,8 +969,12 @@ export function ImageToPdfTool() {
                 {pageMode === "fit"
                   ? "Contain selalu dipakai saat halaman mengikuti gambar."
                   : fitMode === "cover"
-                    ? "Cover memotong tepi gambar agar memenuhi area halaman."
-                    : "Contain memuat seluruh gambar; latar mengisi ruang kosong."}
+                    ? perPage > 1
+                      ? "Cover memotong tiap gambar agar memenuhi selnya."
+                      : "Cover memotong tepi gambar agar memenuhi area halaman."
+                    : perPage > 1
+                      ? "Contain memuat tiap gambar; latar mengisi sisa sel."
+                      : "Contain memuat seluruh gambar; latar mengisi ruang kosong."}
               </span>
             </div>
 
@@ -991,6 +1115,14 @@ export function ImageToPdfTool() {
               {totalPages} halaman
               {coverPage ? " (termasuk sampul)" : ""} · total input{" "}
               {formatBytes(totalInputBytes)}
+            </p>
+            <p
+              className="basis-full text-[11px] text-muted"
+              title="Perkiraan berdasarkan ukuran berkas input; ukuran akhir bisa berbeda."
+            >
+              Perkiraan kasar hasil: {formatBytes(sizeEstimate.min)}–
+              {formatBytes(sizeEstimate.max)} · ukuran pasti muncul setelah PDF
+              dibuat.
             </p>
           </div>
         </div>

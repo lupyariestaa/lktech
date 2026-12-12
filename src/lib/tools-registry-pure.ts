@@ -132,7 +132,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     name: "Gambar ke PDF",
     summary: "Susun beberapa gambar menjadi satu berkas PDF.",
     description:
-      "Pilih hingga 20 gambar, susun ulang dengan seret atau tombol, putar/hapus banyak gambar sekaligus, atur ukuran halaman A4/Letter/Legal, orientasi, latar, judul, nomor halaman, dan halaman sampul, lalu unduh PDF gabungan. Semua proses berjalan lokal di browser.",
+      "Pilih hingga 20 gambar, susun ulang dengan seret atau tombol, putar/hapus banyak gambar sekaligus, pilih 1/2/4 gambar per halaman, atur ukuran halaman A4/Letter/Legal, orientasi, latar, judul, nomor halaman, dan halaman sampul, lalu unduh PDF gabungan. Ringkasan menampilkan jumlah halaman dan perkiraan kasar ukuran hasil. Semua proses berjalan lokal di browser.",
     category: "pdf",
     status: "tersedia",
     keywords: [
@@ -146,6 +146,7 @@ export const TOOLS: readonly ToolDefinition[] = [
       "legal",
       "rotasi",
       "sampul",
+      "grid",
     ],
     icon: "FileText",
     local: true,

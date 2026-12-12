@@ -103,6 +103,111 @@ export function resolvePageSize(
     : portrait;
 }
 
+/** Opsi banyak gambar per halaman yang didukung PDF Composer. */
+export const PDF_IMAGES_PER_PAGE_OPTIONS = [1, 2, 4] as const;
+export type PdfImagesPerPage = (typeof PDF_IMAGES_PER_PAGE_OPTIONS)[number];
+
+/** Jarak antar sel pada halaman berisi beberapa gambar (pt). */
+export const PDF_CELL_GAP = 12;
+
+/**
+ * Susunan sel untuk halaman. Dua gambar memakai dua kolom pada halaman
+ * lanskap dan dua baris pada halaman potret; empat gambar selalu 2×2.
+ */
+export function pdfGrid(
+  imagesPerPage: PdfImagesPerPage,
+  pageWidth: number,
+  pageHeight: number,
+): { columns: number; rows: number } {
+  if (imagesPerPage === 2) {
+    return pageWidth > pageHeight
+      ? { columns: 2, rows: 1 }
+      : { columns: 1, rows: 2 };
+  }
+  if (imagesPerPage === 4) return { columns: 2, rows: 2 };
+  return { columns: 1, rows: 1 };
+}
+
+/**
+ * Kotak satu sel (koordinat PDF, origin kiri-bawah) di dalam area konten.
+ * Indeks sel mengalir kiri→kanan lalu atas→bawah.
+ */
+export function pdfCellRect(
+  pageWidth: number,
+  pageHeight: number,
+  margin: number,
+  columns: number,
+  rows: number,
+  index: number,
+  gap: number = PDF_CELL_GAP,
+): { x: number; y: number; width: number; height: number } {
+  const safeColumns = Math.max(1, Math.floor(columns));
+  const safeRows = Math.max(1, Math.floor(rows));
+  const safeMargin = Math.max(0, margin);
+  const safeGap = Math.max(0, gap);
+  const gapX = safeColumns > 1 ? safeGap : 0;
+  const gapY = safeRows > 1 ? safeGap : 0;
+  const contentWidth = Math.max(0, pageWidth - safeMargin * 2);
+  const contentHeight = Math.max(0, pageHeight - safeMargin * 2);
+  const cellWidth = Math.max(
+    1,
+    (contentWidth - gapX * (safeColumns - 1)) / safeColumns,
+  );
+  const cellHeight = Math.max(
+    1,
+    (contentHeight - gapY * (safeRows - 1)) / safeRows,
+  );
+  const column = index % safeColumns;
+  const row = Math.floor(index / safeColumns);
+  return {
+    x: safeMargin + column * (cellWidth + gapX),
+    y:
+      pageHeight -
+      safeMargin -
+      cellHeight -
+      Math.max(0, Math.min(safeRows - 1, row)) * (cellHeight + gapY),
+    width: cellWidth,
+    height: cellHeight,
+  };
+}
+
+/** Jumlah halaman konten + sampul untuk susunan tertentu. */
+export function pdfPageCount(
+  itemCount: number,
+  imagesPerPage: PdfImagesPerPage,
+  hasCover: boolean,
+): number {
+  const total = Math.max(0, Math.floor(itemCount));
+  const contentPages = total === 0 ? 0 : Math.ceil(total / imagesPerPage);
+  return contentPages + (contentPages > 0 && hasCover ? 1 : 0);
+}
+
+/**
+ * Perkiraan kasar ukuran PDF sebelum dibuat. Gambar JPEG ditanam ulang sebagai
+ * JPEG; format lain dirasterisasi menjadi PNG. Rasio di bawah sengaja lebar
+ * karena ukuran akhir sangat bergantung pada isi gambar dan kompresi.
+ */
+export function estimatePdfSizeRange(
+  items: ReadonlyArray<{ bytes: number; type: string }>,
+  pageCount: number,
+): { min: number; max: number } {
+  if (items.length === 0) return { min: 0, max: 0 };
+  const pages = Math.max(0, Math.floor(pageCount));
+  let min = pages * 2048;
+  let max = pages * 8192;
+  for (const item of items) {
+    const bytes = Number.isFinite(item.bytes) ? Math.max(0, item.bytes) : 0;
+    const jpeg = item.type === "image/jpeg";
+    min += bytes * (jpeg ? 0.8 : 0.4);
+    max += bytes * (jpeg ? 2.2 : 2.5);
+  }
+  const roundedMin = Math.max(1024, Math.round(min));
+  return {
+    min: roundedMin,
+    max: Math.max(roundedMin, Math.round(max)),
+  };
+}
+
 /** Parse warna hex (#rgb/#rrggbb/#rgba/#rrggbbaa) ke komponen 0..1; alpha diabaikan. */
 export function hexToRgbUnit(
   hex: string,

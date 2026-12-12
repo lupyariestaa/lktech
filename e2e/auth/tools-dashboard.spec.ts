@@ -623,6 +623,71 @@ test("PDF Composer menerapkan rotasi, Legal lanskap, cover, latar, metadata, dan
   ]);
 });
 
+test("PDF Composer menempatkan beberapa gambar per halaman", async ({ page }) => {
+  await page.goto("/tools/image-to-pdf");
+  await expect(page.getByRole("heading", { name: "Gambar ke PDF" })).toBeVisible();
+
+  const first = await solidImageBytes(page, {
+    width: 8,
+    height: 4,
+    color: "#2563eb",
+    type: "image/png",
+  });
+  const second = await solidImageBytes(page, {
+    width: 4,
+    height: 8,
+    color: "#16a34a",
+    type: "image/png",
+  });
+  const third = await solidImageBytes(page, {
+    width: 8,
+    height: 4,
+    color: "#dc2626",
+    type: "image/png",
+  });
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "satu.png", mimeType: "image/png", buffer: first },
+    { name: "dua.png", mimeType: "image/png", buffer: second },
+    { name: "tiga.png", mimeType: "image/png", buffer: third },
+  ]);
+  await expect(page.getByText(/3 halaman · total input/)).toBeVisible();
+  await expect(page.getByText(/Perkiraan kasar hasil:/)).toBeVisible();
+
+  await page.getByLabel("Gambar per halaman").selectOption("2");
+  await expect(page.getByText(/3 gambar · urutan atas ke bawah/)).toContainText(
+    "2/halaman",
+  );
+  await expect(page.getByText(/2 halaman · total input/)).toBeVisible();
+
+  // Empat per halaman menghasilkan satu halaman untuk tiga gambar.
+  await page.getByLabel("Gambar per halaman").selectOption("4");
+  await expect(page.getByText(/1 halaman · total input/)).toBeVisible();
+  await page.getByLabel("Gambar per halaman").selectOption("2");
+
+  await page.getByRole("button", { name: "Buat PDF" }).click();
+  await expect(page.getByText("PDF siap diunduh", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh PDF" }).click();
+  const download = await downloadPromise;
+  const bytes = await readFile((await download.path()) as string);
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBe(2);
+  expect(await embeddedImageSizes(bytes)).toEqual([
+    { width: 8, height: 4 },
+    { width: 4, height: 8 },
+    { width: 8, height: 4 },
+  ]);
+
+  // Ukuran mengikuti gambar tidak mendukung beberapa gambar per halaman.
+  await page.getByLabel("Ukuran halaman").selectOption("fit");
+  await expect(page.getByLabel("Gambar per halaman")).toHaveValue("1");
+  await expect(page.getByLabel("Gambar per halaman")).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Unduh PDF" })).toHaveCount(0);
+});
+
 test("PDF Composer memilih semua, memutar, dan menghapus banyak gambar", async ({
   page,
 }) => {

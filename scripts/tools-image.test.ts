@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import {
   IMAGE_LIMITS,
   OUTPUT_RATIOS,
+  PDF_CELL_GAP,
   PDF_PAGE_PRESETS,
   buildOutputName,
   clampQuality,
   computeCanvasSize,
   computeFitGeometry,
   computeTargetSize,
+  estimatePdfSizeRange,
   fitImageOnPage,
   formatBytes,
   hexToRgbUnit,
@@ -19,6 +21,9 @@ import {
   normalizePdfRotation,
   pageSizeForImage,
   parseOutputRatio,
+  pdfCellRect,
+  pdfGrid,
+  pdfPageCount,
   readableTextColor,
   reorderById,
   resolvePageSize,
@@ -214,6 +219,73 @@ test("reorderById: memindahkan item ke posisi target tanpa mutasi", () => {
     items.map((item) => item.id),
     ["a", "b", "c"],
   );
+});
+
+test("pdfGrid: 2 gambar menyesuaikan orientasi halaman, 4 selalu 2x2", () => {
+  assert.deepEqual(pdfGrid(1, 595, 842), { columns: 1, rows: 1 });
+  assert.deepEqual(pdfGrid(2, 595, 842), { columns: 1, rows: 2 });
+  assert.deepEqual(pdfGrid(2, 1008, 612), { columns: 2, rows: 1 });
+  assert.deepEqual(pdfGrid(2, 612, 612), { columns: 1, rows: 2 });
+  assert.deepEqual(pdfGrid(4, 595, 842), { columns: 2, rows: 2 });
+  assert.deepEqual(pdfGrid(4, 1008, 612), { columns: 2, rows: 2 });
+});
+
+test("pdfPageCount: pembulatan kelompok gambar dan sampul", () => {
+  assert.equal(pdfPageCount(0, 1, false), 0);
+  assert.equal(pdfPageCount(0, 1, true), 0);
+  assert.equal(pdfPageCount(1, 1, false), 1);
+  assert.equal(pdfPageCount(2, 2, false), 1);
+  assert.equal(pdfPageCount(3, 2, false), 2);
+  assert.equal(pdfPageCount(3, 2, true), 3);
+  assert.equal(pdfPageCount(5, 4, false), 2);
+  assert.equal(pdfPageCount(8, 4, true), 3);
+});
+
+test("estimatePdfSizeRange: rentang kasar berdasarkan input & halaman", () => {
+  assert.deepEqual(estimatePdfSizeRange([], 0), { min: 0, max: 0 });
+
+  const estimate = estimatePdfSizeRange(
+    [
+      { bytes: 1_000_000, type: "image/jpeg" },
+      { bytes: 1_000_000, type: "image/png" },
+    ],
+    1,
+  );
+  assert.equal(estimate.min, 1_202_048); // 800k + 400k + 2k
+  assert.equal(estimate.max, 4_708_192); // 2,2M + 2,5M + 8k
+  assert.ok(estimate.max > estimate.min);
+
+  const clamped = estimatePdfSizeRange(
+    [{ bytes: Number.NaN, type: "image/png" }],
+    0,
+  );
+  assert.deepEqual(clamped, { min: 1024, max: 1024 });
+});
+
+test("pdfCellRect: grid tanpa tumpang tindih dan menghormati margin/gap", () => {
+  const verticalTop = pdfCellRect(595, 842, 24, 1, 2, 0);
+  const verticalBottom = pdfCellRect(595, 842, 24, 1, 2, 1);
+  assert.equal(verticalTop.x, 24);
+  assert.equal(verticalTop.width, 547); // 595 - 2×24
+  assert.equal(verticalTop.height, 391); // (842 - 48 - 12) / 2
+  assert.equal(verticalTop.y, 427); // 842 - 24 - 391
+  assert.equal(verticalBottom.y, 24);
+  assert.equal(
+    verticalTop.y - (verticalBottom.y + verticalBottom.height),
+    PDF_CELL_GAP,
+  );
+
+  const left = pdfCellRect(1008, 612, 24, 2, 1, 0);
+  const right = pdfCellRect(1008, 612, 24, 2, 1, 1);
+  assert.equal(left.width, 474); // (1008 - 48 - 12) / 2
+  assert.equal(left.height, 564); // 612 - 48
+  assert.equal(left.y, 24);
+  assert.equal(right.x, 510); // 24 + 474 + 12
+  assert.equal(right.x - (left.x + left.width), PDF_CELL_GAP);
+
+  const grid = pdfCellRect(595, 842, 24, 2, 2, 3);
+  assert.equal(grid.x, 303.5); // 24 + (547 - 12) / 2 + 12
+  assert.equal(grid.y, 24);
 });
 
 test("computeFitGeometry: contain tidak upscale, posisi center", () => {
