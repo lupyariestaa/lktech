@@ -20,6 +20,7 @@ import {
   pageSizeForImage,
   parseOutputRatio,
   readableTextColor,
+  reorderById,
   resolvePageSize,
   rotateSize,
   sanitizeBaseName,
@@ -193,6 +194,26 @@ test("isPdfSignature: wajib diawali %PDF-", () => {
   assert.equal(isPdfSignature(new TextEncoder().encode("%PDF-1.7\n")), true);
   assert.equal(isPdfSignature(new TextEncoder().encode("PK\u0003\u0004")), false);
   assert.equal(isPdfSignature(new Uint8Array([0x25, 0x50])), false);
+});
+
+test("reorderById: memindahkan item ke posisi target tanpa mutasi", () => {
+  const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.deepEqual(
+    reorderById(items, "a", "c").map((item) => item.id),
+    ["b", "c", "a"],
+  );
+  assert.deepEqual(
+    reorderById(items, "c", "a").map((item) => item.id),
+    ["c", "a", "b"],
+  );
+  assert.deepEqual(
+    reorderById(items, "tidak-ada", "a").map((item) => item.id),
+    ["a", "b", "c"],
+  );
+  assert.deepEqual(
+    items.map((item) => item.id),
+    ["a", "b", "c"],
+  );
 });
 
 test("computeFitGeometry: contain tidak upscale, posisi center", () => {

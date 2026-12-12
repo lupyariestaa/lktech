@@ -128,12 +128,12 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "image-to-pdf",
     title: "Gabung Gambar Jadi PDF di Browser (Tanpa Unggah)",
     intro:
-      "Gambar ke PDF menyusun hingga 20 gambar menjadi satu dokumen PDF dengan urutan, ukuran halaman A4/Letter/Legal atau ukuran gambar, orientasi, rotasi per gambar, latar halaman, serta pilihan contain/cover. Judul, penulis, dan nomor halaman bersifat opsional. Seluruh proses berjalan lokal di browser.",
+      "Gambar ke PDF menyusun hingga 20 gambar menjadi satu dokumen PDF dengan urutan yang bisa diseret atau diatur lewat tombol, rotasi per gambar, ukuran halaman A4/Letter/Legal atau ukuran gambar, orientasi, latar halaman, serta pilihan contain/cover. Pilih beberapa gambar sekaligus untuk diputar atau dihapus, dan tambahkan halaman sampul berisi judul/penulis bila perlu. Nomor halaman opsional. Seluruh proses berjalan lokal di browser.",
     steps: [
       "Pilih hingga 20 gambar dari perangkat Anda.",
-      "Atur urutan gambar dan putar 90° bila orientasinya perlu diubah.",
+      "Susun urutan dengan menyeret kartu atau tombol naik/turun; centang beberapa gambar untuk memutar atau menghapusnya sekaligus.",
       "Pilih ukuran halaman A4, Letter, Legal, atau sesuaikan dengan gambar; atur orientasi, tepi, mode contain/cover, dan warna latar.",
-      "Isi judul/penulis serta nomor halaman bila perlu, lalu buat dan unduh PDF.",
+      "Isi judul/penulis, aktifkan nomor halaman dan/atau halaman sampul bila perlu, lalu buat dan unduh PDF.",
     ],
     useCases: [
       "Menggabungkan foto tugas atau dokumen menjadi satu PDF.",
@@ -156,6 +156,16 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
         question: "Apakah saya bisa mengatur ukuran halaman PDF?",
         answer:
           "Bisa. Pilih A4, Letter, Legal, atau opsi sesuaikan dengan ukuran gambar. Untuk halaman berukuran tetap, orientasi Potret, Lanskap, atau Otomatis (mengikuti rasio gambar) dapat dipilih. Margin dapat diatur untuk opsi halaman berukuran tetap.",
+      },
+      {
+        question: "Bagaimana mengubah urutan atau mengelola banyak gambar?",
+        answer:
+          "Seret kartu gambar ke posisi baru, atau gunakan tombol naik/turun sebagai alternatif keyboard. Centang beberapa gambar (atau Pilih semua) lalu putar 90° atau hapus sekaligus; perubahan urutan dan rotasi langsung membatalkan hasil PDF sebelumnya.",
+      },
+      {
+        question: "Apakah bisa menambahkan halaman sampul?",
+        answer:
+          "Bisa. Aktifkan Halaman sampul untuk menambahkan satu halaman judul di depan gambar, memakai judul dan penulis yang Anda isi (atau \"Dokumen\" bila judul kosong). Sampul mengikuti ukuran halaman dan orientasi tetap yang dipilih; pada orientasi otomatis atau ukuran gambar, sampul memakai A4 potret. Sampul tidak diberi nomor halaman.",
       },
       {
         question: "Bagaimana mengatur rotasi dan crop gambar?",

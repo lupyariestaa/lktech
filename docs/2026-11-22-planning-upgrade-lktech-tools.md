@@ -283,9 +283,9 @@ Memperluas tool WebP yang sudah dirilis menjadi konverter batch yang tetap ketat
 
 ### Status implementasi P0 (2026-12-12)
 
-Sudah tersedia: hingga 20 gambar lokal dengan preflight signature/dimensi, urutan naik/turun, **rotasi 90° per gambar**, thumbnail, ukuran halaman A4/Letter/**Legal**/ukuran gambar, orientasi potret/lanskap/otomatis, margin, **warna latar halaman**, mode **contain/cover**, metadata opsional (judul/penulis), nomor halaman, ringkasan jumlah halaman + total input, serta verifikasi signature `%PDF-` sebelum unduhan.
+Sudah tersedia: hingga 20 gambar lokal dengan preflight signature/dimensi, urutan naik/turun + **drag-and-drop**, thumbnail, **pilihan banyak item untuk putar/hapus massal**, **rotasi 90° per gambar**, ukuran halaman A4/Letter/**Legal**/ukuran gambar, orientasi potret/lanskap/otomatis, margin, **warna latar halaman**, mode **contain/cover**, metadata opsional (judul/penulis), **halaman sampul**, nomor halaman, ringkasan jumlah halaman + total input, serta verifikasi signature `%PDF-` sebelum unduhan.
 
-Belum tersedia: drag-and-drop reorder, pilihan banyak item untuk hapus/rotasi, beberapa gambar per halaman, cover page, dan estimasi ukuran keluaran.
+Belum tersedia: beberapa gambar per halaman dan estimasi ukuran keluaran sebelum generate.
 
 ### Kondisi awal
 
@@ -491,8 +491,8 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 ### Fase 4 — PDF Composer dan PDF Render Studio
 
-- ✅ PDF Composer: rotasi 90° per gambar, Legal + orientasi, latar halaman, contain/cover, metadata judul/penulis, nomor halaman, dan verifikasi signature `%PDF-`.
-- Sisa PDF Composer: drag-and-drop reorder, multi-select hapus/rotasi, beberapa gambar per halaman, cover page, dan estimasi ukuran keluaran.
+- ✅ PDF Composer: rotasi 90° per gambar, Legal + orientasi, latar halaman, contain/cover, metadata judul/penulis, nomor halaman, halaman sampul, drag-and-drop reorder dengan fallback tombol, multi-select putar/hapus, dan verifikasi signature `%PDF-`.
+- Sisa PDF Composer: beberapa gambar per halaman dan estimasi ukuran keluaran sebelum generate.
 - Tingkatkan pengalaman susun gambar dan pilih halaman dengan komponen antrean/thumbnail yang sama.
 - Tambahkan ZIP untuk PDF ke gambar dan output validation.
 - Profilkan pdf.js/pdf-lib untuk dokumen batas atas; gunakan cleanup page/canvas secara disiplin.

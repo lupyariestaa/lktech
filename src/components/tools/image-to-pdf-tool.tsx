@@ -8,6 +8,7 @@ import {
   Check,
   Download,
   FileText,
+  GripVertical,
   Loader2,
   RotateCcw,
   RotateCw,
@@ -31,6 +32,7 @@ import {
   normalizePdfRotation,
   readableTextColor,
   resolvePageSize,
+  reorderById,
   rotateSize,
   validateImageDimensions,
   validateImageFile,
@@ -110,6 +112,9 @@ export function ImageToPdfTool() {
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
   const [pageNumbers, setPageNumbers] = useState(false);
+  const [coverPage, setCoverPage] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -185,6 +190,12 @@ export function ImageToPdfTool() {
       }
       return prev.filter((i) => i.id !== id);
     });
+    setSelectedIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     clearResult();
   };
 
@@ -200,6 +211,11 @@ export function ImageToPdfTool() {
     clearResult();
   };
 
+  const reorderItem = (id: string, targetId: string) => {
+    setItems((prev) => reorderById(prev, id, targetId));
+    clearResult();
+  };
+
   const rotateItem = (id: string) => {
     setItems((prev) =>
       prev.map((item) =>
@@ -211,11 +227,57 @@ export function ImageToPdfTool() {
     clearResult();
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAll = () => {
+    setSelectedIds(new Set(items.map((item) => item.id)));
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+  };
+
+  const rotateSelected = () => {
+    if (selectedIds.size === 0) return;
+    setItems((prev) =>
+      prev.map((item) =>
+        selectedIds.has(item.id)
+          ? { ...item, rotation: normalizePdfRotation(item.rotation + 90) }
+          : item,
+      ),
+    );
+    clearResult();
+  };
+
+  const removeSelected = () => {
+    if (selectedIds.size === 0) return;
+    setItems((prev) => {
+      for (const item of prev) {
+        if (selectedIds.has(item.id)) {
+          URL.revokeObjectURL(item.previewUrl);
+          previewsRef.current.delete(item.previewUrl);
+        }
+      }
+      return prev.filter((item) => !selectedIds.has(item.id));
+    });
+    setSelectedIds(new Set());
+    clearResult();
+  };
+
   const reset = () => {
     for (const u of previewsRef.current) URL.revokeObjectURL(u);
     previewsRef.current.clear();
     clearResult();
     setItems([]);
+    setSelectedIds(new Set());
+    setDraggingId(null);
     setError(null);
     setStatus("idle");
     setProgress({ done: 0, total: 0 });
@@ -254,6 +316,71 @@ export function ImageToPdfTool() {
         pageNumbers && pageMode !== "fit"
           ? await pdf.embedFont(StandardFonts.Helvetica)
           : null;
+      const coverTitleFont = coverPage
+        ? await pdf.embedFont(StandardFonts.HelveticaBold)
+        : null;
+      const coverBodyFont =
+        coverPage && author.trim()
+          ? await pdf.embedFont(StandardFonts.Helvetica)
+          : null;
+
+      if (coverPage && coverTitleFont) {
+        let coverW: number = PDF_PAGE_PRESETS.a4.width;
+        let coverH: number = PDF_PAGE_PRESETS.a4.height;
+        if (pageMode !== "fit") {
+          const coverSize = resolvePageSize(
+            PDF_PAGE_PRESETS[pageMode],
+            orientation,
+            coverW,
+            coverH,
+          );
+          coverW = coverSize.width;
+          coverH = coverSize.height;
+        }
+        const cover = pdf.addPage([coverW, coverH]);
+        cover.drawRectangle({
+          x: 0,
+          y: 0,
+          width: coverW,
+          height: coverH,
+          color: pageBackground,
+        });
+        const titleText = title.trim() || "Dokumen";
+        const maxTitleWidth = coverW - 144;
+        let titleSize = Math.min(34, coverH / 16);
+        while (
+          titleSize > 14 &&
+          coverTitleFont.widthOfTextAtSize(titleText, titleSize) > maxTitleWidth
+        ) {
+          titleSize -= 2;
+        }
+        const titleWidth = coverTitleFont.widthOfTextAtSize(
+          titleText,
+          titleSize,
+        );
+        cover.drawText(titleText, {
+          x: (coverW - titleWidth) / 2,
+          y: coverH / 2 + 18,
+          size: titleSize,
+          font: coverTitleFont,
+          color: rgb(textColor.r, textColor.g, textColor.b),
+        });
+        if (coverBodyFont) {
+          const authorText = author.trim();
+          const authorSize = 13;
+          const authorWidth = coverBodyFont.widthOfTextAtSize(
+            authorText,
+            authorSize,
+          );
+          cover.drawText(authorText, {
+            x: (coverW - authorWidth) / 2,
+            y: coverH / 2 - 16,
+            size: authorSize,
+            font: coverBodyFont,
+            color: rgb(textColor.r, textColor.g, textColor.b),
+          });
+        }
+      }
 
       let done = 0;
       for (const item of items) {
@@ -384,7 +511,9 @@ export function ImageToPdfTool() {
           });
 
           if (pageNumberFont) {
-            const label = `${done + 1} / ${items.length}`;
+            // Sampul tidak bernomor, tetapi tetap dihitung dalam total halaman.
+            const pageOffset = coverPage ? 1 : 0;
+            const label = `${done + 1 + pageOffset} / ${items.length + pageOffset}`;
             const size = 9;
             const textWidth = pageNumberFont.widthOfTextAtSize(label, size);
             page.drawText(label, {
@@ -433,6 +562,8 @@ export function ImageToPdfTool() {
   const working = status === "working";
   const backgroundValid = isValidHexColor(background);
   const totalInputBytes = items.reduce((sum, item) => sum + item.file.size, 0);
+  const allSelected = items.length > 0 && selectedIds.size === items.length;
+  const totalPages = items.length + (coverPage ? 1 : 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -473,34 +604,110 @@ export function ImageToPdfTool() {
             </button>
           </div>
 
-          <ul className="mt-4 flex flex-col gap-3">
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={allSelected ? clearSelection : selectAll}
+              disabled={working}
+              className="rounded-full border border-slate-200 px-3 py-1 font-semibold text-slate-600 transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed"
+            >
+              {allSelected ? "Bersihkan pilihan" : "Pilih semua"}
+            </button>
+            {selectedIds.size > 0 && (
+              <>
+                <span className="font-semibold text-secondary">
+                  {selectedIds.size} dipilih
+                </span>
+                <button
+                  type="button"
+                  onClick={rotateSelected}
+                  disabled={working}
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-3 py-1 font-semibold text-slate-600 transition-colors hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Putar terpilih 90°
+                </button>
+                <button
+                  type="button"
+                  onClick={removeSelected}
+                  disabled={working}
+                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-1 font-semibold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-50 disabled:cursor-not-allowed"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus terpilih
+                </button>
+              </>
+            )}
+            <span className="text-muted">
+              Tarik kartu atau pakai tombol panah untuk mengubah urutan.
+            </span>
+          </div>
+
+          <ul aria-label="Daftar gambar" className="mt-4 flex flex-col gap-3">
             {items.map((item, index) => (
               <li
                 key={item.id}
-                className="flex items-center gap-3 rounded-2xl border border-slate-100 bg-surface p-3"
+                draggable={!working}
+                onDragStart={(e) => {
+                  setDraggingId(item.id);
+                  e.dataTransfer.setData("text/plain", item.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                onDragOver={(e) => {
+                  if (working) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData("text/plain") || draggingId;
+                  if (id && id !== item.id) reorderItem(id, item.id);
+                  setDraggingId(null);
+                }}
+                onDragEnd={() => setDraggingId(null)}
+                className={cn(
+                  "flex flex-col gap-2 rounded-2xl border border-slate-100 bg-surface p-3 sm:flex-row sm:items-center sm:gap-3",
+                  draggingId === item.id && "opacity-50",
+                )}
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-xs font-bold text-primary shadow-sm">
-                  {index + 1}
-                </span>
-                <span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
-                  {/* Object URL lokal. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.previewUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span
+                    aria-hidden
+                    className="hidden cursor-grab text-slate-400 active:cursor-grabbing sm:block"
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </span>
+                  <input
+                    type="checkbox"
+                    aria-label={`Pilih ${item.file.name}`}
+                    checked={selectedIds.has(item.id)}
+                    disabled={working}
+                    onChange={() => toggleSelect(item.id)}
+                    className="h-4 w-4 shrink-0 rounded border-slate-300 accent-primary"
                   />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-secondary">
-                    {item.file.name}
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-xs font-bold text-primary shadow-sm">
+                    {index + 1}
                   </span>
-                  <span className="block text-xs text-muted">
-                    {formatBytes(item.file.size)}
-                    {item.rotation > 0 && ` · rotasi ${item.rotation}°`}
+                  <span className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    {/* Object URL lokal. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.previewUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
                   </span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-secondary">
+                      {item.file.name}
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {formatBytes(item.file.size)}
+                      {item.rotation > 0 && ` · rotasi ${item.rotation}°`}
+                    </span>
+                  </span>
+                </div>
+                <span className="flex shrink-0 items-center justify-end gap-1">
                   <IconButton
                     label="Naikkan urutan"
                     disabled={working || index === 0}
@@ -742,6 +949,24 @@ export function ImageToPdfTool() {
                     : "(di bagian bawah halaman)"}
                 </span>
               </label>
+              <label className="mt-1 flex items-center gap-2 text-xs text-secondary">
+                <input
+                  type="checkbox"
+                  checked={coverPage}
+                  disabled={working}
+                  onChange={(e) => {
+                    setCoverPage(e.target.checked);
+                    clearResult();
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 accent-primary"
+                />
+                Halaman sampul
+                <span className="text-muted">
+                  {pageMode === "fit" || orientation === "auto"
+                    ? "(judul/penulis; A4 potret)"
+                    : "(judul/penulis sebelum gambar)"}
+                </span>
+              </label>
             </div>
           </div>
 
@@ -763,7 +988,9 @@ export function ImageToPdfTool() {
               )}
             </Button>
             <p className="text-xs text-muted">
-              {items.length} halaman · total input {formatBytes(totalInputBytes)}
+              {totalPages} halaman
+              {coverPage ? " (termasuk sampul)" : ""} · total input{" "}
+              {formatBytes(totalInputBytes)}
             </p>
           </div>
         </div>

@@ -598,4 +598,83 @@ test("PDF Composer menerapkan rotasi, Legal lanskap, cover, latar, metadata, dan
   const coverDownload = await coverDownloadPromise;
   const coverBytes = await readFile((await coverDownload.path()) as string);
   expect(await embeddedImageSizes(coverBytes)).toEqual([{ width: 320, height: 188 }]);
+
+  // Halaman sampul menambah satu halaman tanpa gambar, di depan halaman isi.
+  await page.getByRole("checkbox", { name: /Halaman sampul/ }).check();
+  await expect(page.getByRole("link", { name: "Unduh PDF" })).toHaveCount(0);
+  await expect(page.getByText(/2 halaman \(termasuk sampul\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Buat PDF" }).click();
+  await expect(page.getByText("PDF siap diunduh", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const coverPageDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh PDF" }).click();
+  const coverPageDownload = await coverPageDownloadPromise;
+  const coverPageBytes = await readFile(
+    (await coverPageDownload.path()) as string,
+  );
+  const coverPdf = await PDFDocument.load(coverPageBytes);
+  expect(coverPdf.getPageCount()).toBe(2);
+  expect(coverPdf.getPage(0).getSize()).toEqual({ width: 1008, height: 612 });
+  expect(coverPdf.getPage(1).getSize()).toEqual({ width: 1008, height: 612 });
+  expect(await embeddedImageSizes(coverPageBytes)).toEqual([
+    { width: 320, height: 188 },
+  ]);
+});
+
+test("PDF Composer memilih semua, memutar, dan menghapus banyak gambar", async ({
+  page,
+}) => {
+  await page.goto("/tools/image-to-pdf");
+  await expect(page.getByRole("heading", { name: "Gambar ke PDF" })).toBeVisible();
+
+  const first = await solidImageBytes(page, {
+    width: 8,
+    height: 4,
+    color: "#2563eb",
+    type: "image/png",
+  });
+  const second = await solidImageBytes(page, {
+    width: 4,
+    height: 8,
+    color: "#16a34a",
+    type: "image/png",
+  });
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "satu.png", mimeType: "image/png", buffer: first },
+    { name: "dua.png", mimeType: "image/png", buffer: second },
+  ]);
+  await expect(page.getByText(/2 gambar · urutan atas ke bawah/)).toBeVisible();
+
+  const rows = page.locator('ul[aria-label="Daftar gambar"] li');
+  await expect(rows).toHaveCount(2);
+
+  // Fallback keyboard: turunkan urutan gambar pertama.
+  await page.getByRole("button", { name: "Turunkan urutan" }).first().click();
+  await expect(rows.nth(0)).toContainText("dua.png");
+  await expect(rows.nth(1)).toContainText("satu.png");
+
+  // Urutan visual harus sama dengan urutan gambar di PDF akhir.
+  await page.getByRole("button", { name: "Buat PDF" }).click();
+  await expect(page.getByText("PDF siap diunduh", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  const orderDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh PDF" }).click();
+  const orderDownload = await orderDownloadPromise;
+  const orderBytes = await readFile((await orderDownload.path()) as string);
+  expect(await embeddedImageSizes(orderBytes)).toEqual([
+    { width: 4, height: 8 },
+    { width: 8, height: 4 },
+  ]);
+
+  await page.getByRole("button", { name: "Pilih semua" }).click();
+  await expect(page.getByText("2 dipilih")).toBeVisible();
+  await page.getByRole("button", { name: "Putar terpilih 90°" }).click();
+  await expect(page.getByText(/rotasi 90°/)).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Hapus terpilih" }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByText(/gambar · urutan atas ke bawah/)).toHaveCount(0);
 });

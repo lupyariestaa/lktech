@@ -155,6 +155,21 @@ export function isPdfSignature(bytes: Uint8Array): boolean {
   );
 }
 
+/** Pindahkan item ber-ID `id` ke posisi item `targetId` (drag & drop). */
+export function reorderById<T extends { id: string }>(
+  items: readonly T[],
+  id: string,
+  targetId: string,
+): T[] {
+  const from = items.findIndex((item) => item.id === id);
+  const to = items.findIndex((item) => item.id === targetId);
+  if (from < 0 || to < 0 || from === to) return [...items];
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 // ===== Format & angka =====
 
 /** Ubah titik desimal jadi koma (gaya angka Indonesia) tanpa ICU. */
