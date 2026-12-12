@@ -18,6 +18,11 @@ export const WEBP_OUTPUTS = {
 
 export type WebpOutputFormat = keyof typeof WEBP_OUTPUTS;
 
+/** Format output yang dapat menyimpan transparansi (alpha). */
+export function outputSupportsAlpha(format: WebpOutputFormat): boolean {
+  return format === "png" || format === "gif" || format === "avif";
+}
+
 export type WebpContainerResult =
   | { ok: true; animated: boolean; width: number; height: number }
   | { ok: false; reason: string };

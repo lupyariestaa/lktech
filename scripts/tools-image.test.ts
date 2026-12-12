@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 // @ts-expect-error Node strip-types runner needs explicit extension.
 import {
   IMAGE_LIMITS,
+  OUTPUT_RATIOS,
   PDF_PAGE_PRESETS,
   buildOutputName,
   clampQuality,
@@ -14,6 +15,7 @@ import {
   isAcceptedImageType,
   isValidHexColor,
   pageSizeForImage,
+  parseOutputRatio,
   sanitizeBaseName,
   validateImageFile,
 } from "../src/lib/tools/image-tool-pure.ts";
@@ -167,6 +169,37 @@ test("computeCanvasSize: tanpa ratio sama dengan computeTargetSize", () => {
   const a = computeCanvasSize(1600, 800, 1024);
   const b = computeTargetSize(1600, 800, 1024);
   assert.deepEqual(a, { width: b.width, height: b.height });
+});
+
+test("computeCanvasSize: rasio target tidak pernah melebihi sumber", () => {
+  // Sumber lanskap 1600×800 (2:1) → kotak 16:9 dibatasi tinggi.
+  const wide = computeCanvasSize(1600, 800, 4096, 16 / 9);
+  assert.equal(wide.height, 800);
+  assert.equal(wide.width, Math.round(800 * (16 / 9)));
+
+  // Sumber yang sama → kotak 1:1 dibatasi tinggi.
+  const square = computeCanvasSize(1600, 800, 4096, 1);
+  assert.deepEqual(square, { width: 800, height: 800 });
+
+  // Sumber potret 800×1600 → kotak 16:9 dibatasi lebar.
+  const portrait = computeCanvasSize(800, 1600, 4096, 16 / 9);
+  assert.equal(portrait.width, 800);
+  assert.equal(portrait.height, Math.round(800 / (16 / 9)));
+});
+
+test("computeCanvasSize: rasio tetap menghormati maxDim", () => {
+  const size = computeCanvasSize(4000, 3000, 1024, 1);
+  assert.equal(Math.max(size.width, size.height), 1024);
+  assert.equal(size.width, size.height);
+});
+
+test("OUTPUT_RATIOS & parseOutputRatio: hanya pilihan dikenal yang dipakai", () => {
+  assert.equal(parseOutputRatio("original"), undefined);
+  assert.equal(parseOutputRatio("1:1"), 1);
+  assert.equal(parseOutputRatio("16:9"), 16 / 9);
+  assert.equal(parseOutputRatio("tidak-ada"), undefined);
+  assert.equal(OUTPUT_RATIOS[0].value, "original");
+  assert.ok(OUTPUT_RATIOS.every((option) => option.ratio >= 0));
 });
 
 test("isValidHexColor: format valid & tidak valid", () => {

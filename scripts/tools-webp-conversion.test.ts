@@ -5,6 +5,7 @@ import {
   clampWebpOutputQuality,
   hasExpectedWebpOutput,
   inspectWebpContainer,
+  outputSupportsAlpha,
   validateWebpDimensions,
   validateWebpFileMeta,
   WEBP_CONVERSION_LIMITS,
@@ -102,6 +103,14 @@ test("output format MIME and signatures are verified", () => {
   ]);
   assert.equal(hasExpectedWebpOutput("avif", "image/avif", avifHeader), true);
   assert.deepEqual(Object.keys(WEBP_OUTPUTS), ["png", "jpeg", "gif", "bmp", "avif"]);
+});
+
+test("output alpha capability matches real encoder support", () => {
+  assert.equal(outputSupportsAlpha("png"), true);
+  assert.equal(outputSupportsAlpha("gif"), true);
+  assert.equal(outputSupportsAlpha("avif"), true);
+  assert.equal(outputSupportsAlpha("jpeg"), false);
+  assert.equal(outputSupportsAlpha("bmp"), false);
 });
 
 test("BMP 24-bit encoder writes valid headers, padding, bottom-up rows and white alpha matte", () => {

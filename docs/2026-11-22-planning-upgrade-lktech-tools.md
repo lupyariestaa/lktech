@@ -51,6 +51,15 @@ Fondasi antrean (`batch-pure.ts`) dan penulis ZIP kini tersedia untuk tool berik
 - Input ditolak sebelum decode bila header malformed/tidak dikenali, sisi lebih dari **8.192 px**, atau luas lebih dari **8 megapiksel**. Batas ini mengurangi risiko alokasi memori dari dekompresi-bomb.
 - Setelah decode, validasi WebP yang sudah ada tetap dijalankan lagi pada tool WebP untuk pertahanan berlapis.
 
+### Rasio output, crop, latar & thumbnail antrean ✅ selesai (kode, 2026-12-12)
+
+- **Gambar ke WebP** dan **WebP ke Gambar** kini memiliki rasio output (Asli, 1:1, 4:3, 3:4, 16:9, 9:16), mode fit `contain`/`cover`, dan pilihan latar **Transparan** atau warna solid dengan validasi hex.
+- Kotak rasio dihitung dari area terbesar yang masih muat di dalam dimensi sumber; tidak ada upscale atau penambahan piksel. `contain` mengisi ruang kosong dengan latar, `cover` memotong tepi yang berlebih.
+- Latar Transparan mempertahankan alpha pada output yang mendukung (WebP, PNG, GIF, AVIF). JPG/BMP selalu diratakan; warna solid menggantikan putih bawaan.
+- Mengubah pengaturan output mencabut hasil lama dan mengembalikan item ke status tunggu, sehingga hasil yang terlihat selalu sesuai kontrol.
+- Setiap item antrean menampilkan thumbnail lokal dari object URL dengan fallback ikon bila browser tidak dapat mempratinjau format; URL dicabut saat item dihapus, direset, atau halaman ditinggalkan.
+- Verifikasi: tsc/eslint bersih; `test:tools-image` 17/17, `test:tools-webp-conversion` 7/7, header 4/4, registry 18/18, halaman 16/16.
+
 ---
 
 ## 1. Ringkasan keputusan produk
@@ -204,9 +213,9 @@ Menjadikan Color Picker alat lengkap untuk memperoleh, memahami, menguji, dan me
 
 ### Status implementasi P0 (2026-11-22)
 
-Sudah tersedia: multi-select dan drag-and-drop, batas 30 berkas/15 MB/100 MB, preset cepat/seimbang/tinggi, kontrol kualitas, batas sisi terpanjang, **preflight signature/dimensi/piksel sebelum decode**, antrean berurutan, status dan hasil per item, ulangi item gagal, hentikan antrean, bersihkan workspace, unduhan per item, serta ZIP lokal dengan verifikasi signature.
+Sudah tersedia: multi-select dan drag-and-drop, batas 30 berkas/15 MB/100 MB, preset cepat/seimbang/tinggi, kontrol kualitas, batas sisi terpanjang, **preflight signature/dimensi/piksel sebelum decode**, rasio output + mode fit `contain`/`cover`, latar transparan/solid, thumbnail antrean, antrean berurutan, status dan hasil per item, ulangi item gagal, hentikan antrean, bersihkan workspace, unduhan per item, serta ZIP lokal dengan verifikasi signature.
 
-Belum tersedia: pengaturan lebar/tinggi per sumbu, mode `contain`/`cover`, latar solid untuk sumber transparan, dan thumbnail preview.
+Belum tersedia: pengaturan lebar/tinggi per sumbu secara terpisah.
 
 ### Tujuan
 
@@ -471,6 +480,7 @@ Satu subfitur hanya dianggap tersedia setelah:
 ### Fase 3 — Batch WebP Converter
 
 - ✅ Antrean batch, output global, hasil per item, ZIP, parser animasi, dan verifikasi signature sudah diport ke WebP ke Gambar.
+- ✅ Rasio output, mode fit `contain`/`cover`, latar transparan/solid, dan thumbnail antrean tersedia di kedua konverter.
 - Sisa: QA codec Chrome/Firefox/Safari untuk PNG/JPG/GIF/BMP/AVIF serta uji perangkat low-memory.
 
 ### Fase 4 — PDF Composer dan PDF Render Studio

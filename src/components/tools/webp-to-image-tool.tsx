@@ -6,21 +6,31 @@ import {
   Check,
   Download,
   FileArchive,
-  FileImage,
   Loader2,
   RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
 import { ImageDropzone } from "@/components/tools/image-dropzone";
+import { QueueThumbnail } from "@/components/tools/queue-thumbnail";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import { decodeImageFile, preflightImageFile } from "@/lib/tools/image-client";
-import { formatBytes } from "@/lib/tools/image-tool-pure";
+import {
+  OUTPUT_RATIOS,
+  type FitMode,
+  type OutputRatio,
+  computeCanvasSize,
+  computeFitGeometry,
+  formatBytes,
+  isValidHexColor,
+  parseOutputRatio,
+} from "@/lib/tools/image-tool-pure";
 import {
   buildWebpOutputName,
   clampWebpOutputQuality,
   hasExpectedWebpOutput,
   inspectWebpContainer,
+  outputSupportsAlpha,
   validateWebpDimensions,
   validateWebpFileMeta,
   WEBP_CONVERSION_LIMITS,
@@ -58,11 +68,22 @@ type QueueItem = {
   id: string;
   file: File;
   status: ItemStatus;
+  /** Object URL lokal untuk thumbnail antrean. */
+  thumbUrl: string;
   result?: Result;
   error?: string;
 };
 
 type ZipResult = { url: string; name: string; size: number };
+type BackgroundMode = "keep" | "solid";
+
+const DEFAULT_BG_COLOR = "#ffffff";
+const SETTINGS_CHANGED_NOTICE =
+  "Pengaturan berubah — hasil sebelumnya dibersihkan. Jalankan proses lagi.";
+const FIT_OPTIONS: Array<{ value: FitMode; label: string; hint: string }> = [
+  { value: "contain", label: "Contain", hint: "Muat penuh, latar mengisi ruang kosong" },
+  { value: "cover", label: "Cover", hint: "Isi kanvas penuh, tepi gambar dipotong" },
+];
 
 const FORMATS = Object.keys(WEBP_OUTPUTS) as WebpOutputFormat[];
 
@@ -83,8 +104,8 @@ const STATUS_STYLE: Record<ItemStatus, string> = {
 };
 
 const FORMAT_NOTES: Partial<Record<WebpOutputFormat, string>> = {
-  jpeg: "JPG tidak mendukung transparansi; area transparan diratakan ke putih.",
-  bmp: "BMP 24-bit tidak mendukung transparansi; area transparan diratakan ke putih.",
+  jpeg: "JPG tidak mendukung transparansi; area transparan diratakan ke warna latar (putih bila Transparan dipilih).",
+  bmp: "BMP 24-bit tidak mendukung transparansi; area transparan diratakan ke warna latar (putih bila Transparan dipilih).",
   gif: "GIF statis memakai palet maksimal 256 warna. WebP animasi tetap ditolak.",
   avif: "Encoder AVIF lokal dimuat saat konversi pertama; proses awal bisa lebih lama.",
 };
@@ -124,6 +145,10 @@ export function WebpToImageTool() {
   const [items, setItems] = useState<QueueItem[]>([]);
   const [format, setFormat] = useState<WebpOutputFormat>("png");
   const [quality, setQuality] = useState(0.9);
+  const [fitMode, setFitMode] = useState<FitMode>("contain");
+  const [ratio, setRatio] = useState<OutputRatio>("original");
+  const [bgMode, setBgMode] = useState<BackgroundMode>("keep");
+  const [bgColor, setBgColor] = useState(DEFAULT_BG_COLOR);
   const [running, setRunning] = useState(false);
   const [zipping, setZipping] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +195,27 @@ export function WebpToImageTool() {
     setZip(null);
   };
 
+  /**
+   * Cabut hasil lama saat format/pengaturan output berubah agar hasil yang
+   * tampil selalu sesuai kontrol yang terlihat. Item kembali ke status tunggu.
+   */
+  const resetResults = () => {
+    if (runningRef.current || zippingRef.current) return;
+    if (!items.some((item) => item.result)) return;
+    for (const item of items) {
+      if (item.result) revokeUrl(item.result.url);
+    }
+    clearZip();
+    setItems((current) =>
+      current.map((item) =>
+        item.result
+          ? { ...item, status: "waiting", result: undefined, error: undefined }
+          : item,
+      ),
+    );
+    setNotice(SETTINGS_CHANGED_NOTICE);
+  };
+
   const addFiles = (files: FileList | File[]) => {
     if (runningRef.current || zippingRef.current) return;
     const picked = Array.from(files);
@@ -190,11 +236,17 @@ export function WebpToImageTool() {
     });
 
     if (plan.accepted.length > 0) {
-      const accepted: QueueItem[] = plan.accepted.map((index) => ({
-        id: newId(),
-        file: picked[index] as File,
-        status: "waiting",
-      }));
+      const accepted: QueueItem[] = plan.accepted.map((index) => {
+        const file = picked[index] as File;
+        const thumbUrl = URL.createObjectURL(file);
+        urlsRef.current.add(thumbUrl);
+        return {
+          id: newId(),
+          file,
+          status: "waiting",
+          thumbUrl,
+        };
+      });
       setItems((current) => [...current, ...accepted]);
       clearZip();
       setNotice(null);
@@ -279,16 +331,43 @@ export function WebpToImageTool() {
             throw new Error("Dimensi hasil decode tidak cocok dengan header WebP.");
           }
 
-          // 4. Ambil ImageData di canvas sementara
+          // 4. Susun piksel pada kanvas target sesuai rasio, mode fit, dan latar.
+          const size = computeCanvasSize(
+            decoded.width,
+            decoded.height,
+            Math.max(decoded.width, decoded.height),
+            parseOutputRatio(ratio),
+          );
+          const geo = computeFitGeometry(
+            decoded.width,
+            decoded.height,
+            size.width,
+            size.height,
+            fitMode,
+          );
           let pixels: ImageData;
           const canvas = document.createElement("canvas");
-          canvas.width = decoded.width;
-          canvas.height = decoded.height;
+          canvas.width = geo.canvasW;
+          canvas.height = geo.canvasH;
           try {
             const ctx = canvas.getContext("2d", { willReadFrequently: true });
             if (!ctx) throw new Error("Kanvas gambar tidak tersedia di browser ini.");
-            ctx.drawImage(decoded.source, 0, 0);
-            pixels = ctx.getImageData(0, 0, decoded.width, decoded.height);
+            // Format tanpa alpha selalu diratakan; mode solid memakai warna pilihan.
+            if (bgMode === "solid" || !outputSupportsAlpha(format)) {
+              ctx.fillStyle =
+                bgMode === "solid" && isValidHexColor(bgColor)
+                  ? bgColor
+                  : DEFAULT_BG_COLOR;
+              ctx.fillRect(0, 0, geo.canvasW, geo.canvasH);
+            }
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(
+              decoded.source,
+              geo.sx, geo.sy, geo.sw, geo.sh,
+              geo.dx, geo.dy, geo.dw, geo.dh,
+            );
+            pixels = ctx.getImageData(0, 0, geo.canvasW, geo.canvasH);
           } finally {
             canvas.width = 1;
             canvas.height = 1;
@@ -327,8 +406,8 @@ export function WebpToImageTool() {
                       url,
                       name,
                       size: blob.size,
-                      width: decoded!.width,
-                      height: decoded!.height,
+                      width: geo.canvasW,
+                      height: geo.canvasH,
                     },
                     error: undefined,
                   }
@@ -394,6 +473,7 @@ export function WebpToImageTool() {
     const target = items.find((item) => item.id === id);
     if (!target) return;
     if (target.result) revokeUrl(target.result.url);
+    revokeUrl(target.thumbUrl);
     setItems((current) => current.filter((item) => item.id !== id));
     clearZip();
     setNotice(null);
@@ -403,6 +483,7 @@ export function WebpToImageTool() {
     if (runningRef.current || zippingRef.current) return;
     for (const item of items) {
       if (item.result) revokeUrl(item.result.url);
+      revokeUrl(item.thumbUrl);
     }
     clearZip();
     setItems([]);
@@ -463,18 +544,9 @@ export function WebpToImageTool() {
 
   const selectFormat = (next: WebpOutputFormat) => {
     if (runningRef.current || zippingRef.current) return;
-    // Cabut hasil lama yang sudah tidak sesuai format baru
-    for (const item of items) {
-      if (item.result) revokeUrl(item.result.url);
-    }
-    clearZip();
-    setItems((current) =>
-      current.map((item) =>
-        item.result ? { ...item, status: "waiting", result: undefined, error: undefined } : item,
-      ),
-    );
+    resetResults();
     setFormat(next);
-    setNotice(null);
+    if (!items.some((item) => item.result)) setNotice(null);
     setError(null);
   };
 
@@ -557,29 +629,162 @@ export function WebpToImageTool() {
               )}
             </fieldset>
 
-            {(format === "jpeg" || format === "avif") && (
-              <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
-                <span className="flex items-center justify-between text-xs font-semibold text-secondary">
-                  Kualitas
-                  <span className="font-mono text-muted">
-                    {clampWebpOutputQuality(quality).toFixed(2)}
+            <div className="grid gap-3">
+              {(format === "jpeg" || format === "avif") && (
+                <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+                  <span className="flex items-center justify-between text-xs font-semibold text-secondary">
+                    Kualitas
+                    <span className="font-mono text-muted">
+                      {clampWebpOutputQuality(quality).toFixed(2)}
+                    </span>
                   </span>
-                </span>
-                <input
-                  type="range"
-                  min={WEBP_CONVERSION_LIMITS.minQuality}
-                  max={WEBP_CONVERSION_LIMITS.maxQuality}
-                  step={0.05}
-                  value={quality}
+                  <input
+                    type="range"
+                    min={WEBP_CONVERSION_LIMITS.minQuality}
+                    max={WEBP_CONVERSION_LIMITS.maxQuality}
+                    step={0.05}
+                    value={quality}
+                    disabled={busy}
+                    onChange={(event) => {
+                      resetResults();
+                      setQuality(Number(event.target.value));
+                    }}
+                    className="h-2 w-full cursor-pointer accent-primary disabled:cursor-not-allowed"
+                  />
+                  <span className="text-[11px] text-muted">
+                    Kualitas lebih rendah biasanya menghasilkan berkas lebih kecil.
+                  </span>
+                </label>
+              )}
+
+              <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+                <span className="text-xs font-semibold text-secondary">Rasio output</span>
+                <select
+                  value={ratio}
                   disabled={busy}
-                  onChange={(event) => setQuality(Number(event.target.value))}
-                  className="h-2 w-full cursor-pointer accent-primary disabled:cursor-not-allowed"
-                />
+                  onChange={(event) => {
+                    resetResults();
+                    setRatio(event.target.value as OutputRatio);
+                  }}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                >
+                  {OUTPUT_RATIOS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
                 <span className="text-[11px] text-muted">
-                  Kualitas lebih rendah biasanya menghasilkan berkas lebih kecil.
+                  Rasio selain Asli memotong atau memberi ruang sesuai mode fit.
                 </span>
               </label>
-            )}
+
+              <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+                <span className="text-xs font-semibold text-secondary">Mode fit</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {FIT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={fitMode === opt.value}
+                      onClick={() => {
+                        resetResults();
+                        setFitMode(opt.value);
+                      }}
+                      className={cn(
+                        "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed",
+                        fitMode === opt.value
+                          ? "border-primary bg-primary-50 font-semibold text-primary"
+                          : "border-slate-200 text-secondary hover:border-primary/40",
+                      )}
+                    >
+                      <span className="block font-semibold">{opt.label}</span>
+                      <span className="mt-0.5 block opacity-70">{opt.hint}</span>
+                    </button>
+                  ))}
+                </div>
+                {fitMode === "cover" && ratio !== "original" && (
+                  <p className="text-[11px] text-amber-700">
+                    Cover memotong tepi gambar agar kanvas penuh terisi.
+                  </p>
+                )}
+              </div>
+
+              <fieldset className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+                <legend className="text-xs font-semibold text-secondary">Latar</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { value: "keep", label: "Transparan", hint: "Alpha bila format mendukung" },
+                      { value: "solid", label: "Warna solid", hint: "Isi area kosong & alpha" },
+                    ] as const
+                  ).map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={cn(
+                        "flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-xs transition-colors focus-within:ring-2 focus-within:ring-primary/40",
+                        bgMode === opt.value
+                          ? "border-primary bg-primary-50 font-semibold text-primary"
+                          : "border-slate-200 text-secondary hover:border-primary/40",
+                        busy && "cursor-not-allowed opacity-60",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="webp-to-image-bg-mode"
+                        value={opt.value}
+                        checked={bgMode === opt.value}
+                        disabled={busy}
+                        onChange={() => {
+                          resetResults();
+                          setBgMode(opt.value);
+                        }}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span>
+                        <span className="block font-semibold">{opt.label}</span>
+                        <span className="mt-0.5 block opacity-70">{opt.hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {bgMode === "solid" && (
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={isValidHexColor(bgColor) ? bgColor : DEFAULT_BG_COLOR}
+                      disabled={busy}
+                      onChange={(e) => {
+                        resetResults();
+                        setBgColor(e.target.value);
+                      }}
+                      className="h-9 w-10 cursor-pointer rounded border border-slate-200 p-0.5 disabled:cursor-not-allowed"
+                      aria-label="Pilih warna latar"
+                    />
+                    <input
+                      type="text"
+                      value={bgColor}
+                      disabled={busy}
+                      onChange={(e) => {
+                        resetResults();
+                        setBgColor(e.target.value);
+                      }}
+                      placeholder="#ffffff"
+                      className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                      aria-label="Kode warna latar hex"
+                    />
+                    {!isValidHexColor(bgColor) && (
+                      <span className="text-xs text-rose-600">Format tidak valid</span>
+                    )}
+                  </div>
+                )}
+                <span className="text-[11px] text-muted">
+                  PNG, GIF, dan AVIF dapat mempertahankan alpha. JPG dan BMP selalu diratakan;
+                  pilih warna solid untuk mengganti putih.
+                </span>
+              </fieldset>
+            </div>
           </div>
         )}
 
@@ -678,13 +883,10 @@ export function WebpToImageTool() {
               const savings = savingsLabel(item);
               return (
                 <li key={item.id} className="flex items-start gap-3 py-4">
-                  <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface text-primary">
-                    {item.status === "processing" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <FileImage className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </span>
+                  <QueueThumbnail
+                    src={item.thumbUrl}
+                    busy={item.status === "processing"}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-secondary">
                       {item.file.name}

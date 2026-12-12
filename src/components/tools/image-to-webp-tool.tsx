@@ -6,25 +6,27 @@ import {
   Check,
   Download,
   FileArchive,
-  FileImage,
   Loader2,
   RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
 import { ImageDropzone } from "@/components/tools/image-dropzone";
+import { QueueThumbnail } from "@/components/tools/queue-thumbnail";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import {
   IMAGE_ACCEPT_ATTR,
   IMAGE_LIMITS,
+  OUTPUT_RATIOS,
   type FitMode,
+  type OutputRatio,
   buildOutputName,
   clampQuality,
   computeCanvasSize,
   computeFitGeometry,
-  computeTargetSize,
   formatBytes,
   isValidHexColor,
+  parseOutputRatio,
   validateImageFile,
 } from "@/lib/tools/image-tool-pure";
 import {
@@ -63,14 +65,19 @@ type QueueItem = {
   id: string;
   file: File;
   status: ItemStatus;
+  /** Object URL lokal untuk thumbnail antrean. */
+  thumbUrl: string;
   result?: Result;
   error?: string;
 };
 
 type ZipResult = { url: string; name: string; size: number };
 type Preset = "fast" | "balanced" | "high" | "manual";
+type BackgroundMode = "keep" | "solid";
 
 const DEFAULT_BG_COLOR = "#ffffff";
+const SETTINGS_CHANGED_NOTICE =
+  "Pengaturan berubah — hasil sebelumnya dibersihkan. Jalankan proses lagi.";
 const FIT_OPTIONS: Array<{ value: FitMode; label: string; hint: string }> = [
   { value: "contain", label: "Contain", hint: "Muat penuh, latar mengisi ruang kosong" },
   { value: "cover", label: "Cover", hint: "Isi kanvas penuh, tepi gambar dipotong" },
@@ -138,6 +145,8 @@ export function ImageToWebpTool() {
   const [maxDim, setMaxDim] = useState<number>(IMAGE_LIMITS.maxOutputDimension);
   const [preset, setPreset] = useState<Preset>("balanced");
   const [fitMode, setFitMode] = useState<FitMode>("contain");
+  const [ratio, setRatio] = useState<OutputRatio>("original");
+  const [bgMode, setBgMode] = useState<BackgroundMode>("keep");
   const [bgColor, setBgColor] = useState(DEFAULT_BG_COLOR);
   const [running, setRunning] = useState(false);
   const [zipping, setZipping] = useState(false);
@@ -170,6 +179,7 @@ export function ImageToWebpTool() {
   );
   const processable = items.filter((item) => item.status !== "success").length;
   const currentItem = items.find((item) => item.status === "processing");
+  const busy = running || zipping;
 
   const revokeUrl = (url: string) => {
     if (urlsRef.current.has(url)) {
@@ -183,6 +193,27 @@ export function ImageToWebpTool() {
     if (current) revokeUrl(current.url);
     zipRef.current = null;
     setZip(null);
+  };
+
+  /**
+   * Cabut hasil lama saat pengaturan output berubah agar hasil yang tampil
+   * selalu sesuai kontrol yang terlihat. Item kembali ke status tunggu.
+   */
+  const resetResults = () => {
+    if (runningRef.current || zippingRef.current) return;
+    if (!items.some((item) => item.result)) return;
+    for (const item of items) {
+      if (item.result) revokeUrl(item.result.url);
+    }
+    clearZip();
+    setItems((current) =>
+      current.map((item) =>
+        item.result
+          ? { ...item, status: "waiting", result: undefined, error: undefined }
+          : item,
+      ),
+    );
+    setNotice(SETTINGS_CHANGED_NOTICE);
   };
 
   const addFiles = (files: FileList | File[]) => {
@@ -205,11 +236,17 @@ export function ImageToWebpTool() {
     });
 
     if (plan.accepted.length > 0) {
-      const accepted: QueueItem[] = plan.accepted.map((index) => ({
-        id: newId(),
-        file: picked[index] as File,
-        status: "waiting",
-      }));
+      const accepted: QueueItem[] = plan.accepted.map((index) => {
+        const file = picked[index] as File;
+        const thumbUrl = URL.createObjectURL(file);
+        urlsRef.current.add(thumbUrl);
+        return {
+          id: newId(),
+          file,
+          status: "waiting",
+          thumbUrl,
+        };
+      });
       setItems((current) => [...current, ...accepted]);
       clearZip();
       setNotice(null);
@@ -221,6 +258,7 @@ export function ImageToWebpTool() {
   };
 
   const updatePreset = (next: (typeof PRESETS)[number]) => {
+    resetResults();
     setPreset(next.id);
     setQuality(next.quality);
     setMaxDim(next.maxDim);
@@ -282,7 +320,12 @@ export function ImageToWebpTool() {
           const dimensionCheck = validateWebpDimensions(decoded.width, decoded.height);
           if (!dimensionCheck.ok) throw new Error(dimensionCheck.reason);
 
-          const size = computeCanvasSize(decoded.width, decoded.height, maxDim);
+          const size = computeCanvasSize(
+            decoded.width,
+            decoded.height,
+            maxDim,
+            parseOutputRatio(ratio),
+          );
           const geo = computeFitGeometry(
             decoded.width,
             decoded.height,
@@ -294,9 +337,12 @@ export function ImageToWebpTool() {
           try {
             const context = canvas.getContext("2d");
             if (!context) throw new Error("Kanvas gambar tidak tersedia di browser ini.");
-            const bg = isValidHexColor(bgColor) ? bgColor : DEFAULT_BG_COLOR;
-            context.fillStyle = bg;
-            context.fillRect(0, 0, geo.canvasW, geo.canvasH);
+            context.imageSmoothingEnabled = true;
+            context.imageSmoothingQuality = "high";
+            if (bgMode === "solid") {
+              context.fillStyle = isValidHexColor(bgColor) ? bgColor : DEFAULT_BG_COLOR;
+              context.fillRect(0, 0, geo.canvasW, geo.canvasH);
+            }
             context.drawImage(
               decoded.source,
               geo.sx, geo.sy, geo.sw, geo.sh,
@@ -414,6 +460,7 @@ export function ImageToWebpTool() {
     const target = items.find((item) => item.id === id);
     if (!target) return;
     if (target.result) revokeUrl(target.result.url);
+    revokeUrl(target.thumbUrl);
     setItems((current) => current.filter((item) => item.id !== id));
     clearZip();
     setNotice(null);
@@ -423,6 +470,7 @@ export function ImageToWebpTool() {
     if (runningRef.current || zippingRef.current) return;
     for (const item of items) {
       if (item.result) revokeUrl(item.result.url);
+      revokeUrl(item.thumbUrl);
     }
     clearZip();
     setItems([]);
@@ -571,6 +619,7 @@ export function ImageToWebpTool() {
                   value={quality}
                   disabled={running || zipping}
                   onChange={(event) => {
+                    resetResults();
                     setQuality(Number(event.target.value));
                     setPreset("manual");
                   }}
@@ -587,6 +636,7 @@ export function ImageToWebpTool() {
                   value={maxDim}
                   disabled={running || zipping}
                   onChange={(event) => {
+                    resetResults();
                     setMaxDim(Number(event.target.value));
                     setPreset("manual");
                   }}
@@ -603,6 +653,28 @@ export function ImageToWebpTool() {
                 </span>
               </label>
 
+              <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+                <span className="text-xs font-semibold text-secondary">Rasio output</span>
+                <select
+                  value={ratio}
+                  disabled={running || zipping}
+                  onChange={(event) => {
+                    resetResults();
+                    setRatio(event.target.value as OutputRatio);
+                  }}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                >
+                  {OUTPUT_RATIOS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[11px] text-muted">
+                  Rasio selain Asli memotong atau memberi ruang sesuai mode fit.
+                </span>
+              </label>
+
               <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
                 <span className="text-xs font-semibold text-secondary">Mode fit</span>
                 <div className="grid grid-cols-2 gap-2">
@@ -612,7 +684,10 @@ export function ImageToWebpTool() {
                       type="button"
                       disabled={running || zipping}
                       aria-pressed={fitMode === opt.value}
-                      onClick={() => setFitMode(opt.value)}
+                      onClick={() => {
+                        resetResults();
+                        setFitMode(opt.value);
+                      }}
                       className={cn(
                         "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed",
                         fitMode === opt.value
@@ -625,42 +700,86 @@ export function ImageToWebpTool() {
                     </button>
                   ))}
                 </div>
-                {fitMode === "cover" && (
+                {fitMode === "cover" && ratio !== "original" && (
                   <p className="text-[11px] text-amber-700">
                     Cover memotong tepi gambar agar kanvas penuh terisi.
                   </p>
                 )}
               </div>
 
-              <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
-                <span className="text-xs font-semibold text-secondary">Warna latar</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={isValidHexColor(bgColor) ? bgColor : DEFAULT_BG_COLOR}
-                    disabled={running || zipping}
-                    onChange={(e) => setBgColor(e.target.value)}
-                    className="h-9 w-10 cursor-pointer rounded border border-slate-200 p-0.5 disabled:cursor-not-allowed"
-                    aria-label="Pilih warna latar"
-                  />
-                  <input
-                    type="text"
-                    value={bgColor}
-                    disabled={running || zipping}
-                    onChange={(e) => setBgColor(e.target.value)}
-                    placeholder="#ffffff"
-                    className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
-                    aria-label="Kode warna latar hex"
-                  />
-                  {!isValidHexColor(bgColor) && (
-                    <span className="text-xs text-rose-600">Format tidak valid</span>
-                  )}
+              <fieldset className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+                <legend className="text-xs font-semibold text-secondary">Latar</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { value: "keep", label: "Transparan", hint: "Pertahankan alpha" },
+                      { value: "solid", label: "Warna solid", hint: "Isi area kosong" },
+                    ] as const
+                  ).map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={cn(
+                        "flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-xs transition-colors focus-within:ring-2 focus-within:ring-primary/40",
+                        bgMode === opt.value
+                          ? "border-primary bg-primary-50 font-semibold text-primary"
+                          : "border-slate-200 text-secondary hover:border-primary/40",
+                        busy && "cursor-not-allowed opacity-60",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="webp-bg-mode"
+                        value={opt.value}
+                        checked={bgMode === opt.value}
+                        disabled={busy}
+                        onChange={() => {
+                          resetResults();
+                          setBgMode(opt.value);
+                        }}
+                        className="mt-0.5 accent-primary"
+                      />
+                      <span>
+                        <span className="block font-semibold">{opt.label}</span>
+                        <span className="mt-0.5 block opacity-70">{opt.hint}</span>
+                      </span>
+                    </label>
+                  ))}
                 </div>
+                {bgMode === "solid" && (
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={isValidHexColor(bgColor) ? bgColor : DEFAULT_BG_COLOR}
+                      disabled={busy}
+                      onChange={(e) => {
+                        resetResults();
+                        setBgColor(e.target.value);
+                      }}
+                      className="h-9 w-10 cursor-pointer rounded border border-slate-200 p-0.5 disabled:cursor-not-allowed"
+                      aria-label="Pilih warna latar"
+                    />
+                    <input
+                      type="text"
+                      value={bgColor}
+                      disabled={busy}
+                      onChange={(e) => {
+                        resetResults();
+                        setBgColor(e.target.value);
+                      }}
+                      placeholder="#ffffff"
+                      className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                      aria-label="Kode warna latar hex"
+                    />
+                    {!isValidHexColor(bgColor) && (
+                      <span className="text-xs text-rose-600">Format tidak valid</span>
+                    )}
+                  </div>
+                )}
                 <span className="text-[11px] text-muted">
-                  Dipakai saat contain (ruang kosong) atau cover. WebP tetap menyimpan alpha bila
-                  warna latar tidak diinginkan — ubah preset ke manual dan biarkan default.
+                  Transparan menjaga alpha WebP. Warna solid mengisi ruang contain dan area
+                  transparan sumber.
                 </span>
-              </label>
+              </fieldset>
             </div>
           </div>
         )}
@@ -754,13 +873,10 @@ export function ImageToWebpTool() {
               const savings = savingsLabel(item);
               return (
                 <li key={item.id} className="flex items-start gap-3 py-4">
-                  <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface text-primary">
-                    {item.status === "processing" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <FileImage className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </span>
+                  <QueueThumbnail
+                    src={item.thumbUrl}
+                    busy={item.status === "processing"}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-secondary">{item.file.name}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">

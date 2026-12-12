@@ -78,11 +78,11 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "image-to-webp",
     title: "Cara Kompres Banyak Gambar ke WebP di Browser Tanpa Unggah",
     intro:
-      "Gambar ke WebP mengubah hingga 30 gambar lokal menjadi WebP secara berurutan dengan kontrol kualitas dan batas dimensi. Setiap hasil dapat diunduh sendiri-sendiri atau sebagai satu ZIP, tanpa mengunggah gambar ke server mana pun.",
+      "Gambar ke WebP mengubah hingga 30 gambar lokal menjadi WebP secara berurutan dengan kontrol kualitas, batas dimensi, rasio output, mode fit, dan latar. Setiap hasil dapat diunduh sendiri-sendiri atau sebagai satu ZIP, tanpa mengunggah gambar ke server mana pun.",
     steps: [
       "Siapkan gambar PNG, JPG, WebP statis, GIF, BMP, atau AVIF maksimal 15 MB per berkas.",
       "Buka tool Gambar ke WebP dan pilih satu atau beberapa berkas dari perangkat Anda.",
-      "Atur kualitas dan batas dimensi; pengaturan berlaku untuk seluruh antrean.",
+      "Atur kualitas, batas dimensi, rasio output, mode fit (contain/cover), dan latar; pengaturan berlaku untuk seluruh antrean.",
       "Proses antrean, periksa status tiap gambar, lalu unduh hasil atau buat ZIP.",
     ],
     useCases: [
@@ -111,6 +111,16 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
         question: "Apakah GIF atau WebP animasi didukung?",
         answer:
           "Hanya frame pertama yang diproses. Hasil selalu WebP statis dan diverifikasi signature serta dimensinya sebelum ditawarkan untuk diunduh.",
+      },
+      {
+        question: "Apa bedanya mode contain dan cover?",
+        answer:
+          "Contain memuat seluruh gambar; ruang kosong pada rasio output diisi warna latar. Cover memenuhi kanvas sehingga tepi gambar yang berlebih dipotong. Pilih rasio Asli bila tidak ingin ada crop atau ruang tambahan.",
+      },
+      {
+        question: "Apakah transparansi gambar dipertahankan?",
+        answer:
+          "Secara default latar Transparan mempertahankan alpha WebP. Pilih Warna solid untuk mengisi ruang contain atau area transparan sumber dengan warna tertentu.",
       },
     ],
   },
@@ -198,11 +208,11 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "webp-to-image",
     title: "Ubah Banyak WebP ke PNG, JPG, GIF, BMP, atau AVIF",
     intro:
-      "WebP ke Gambar mengubah hingga 20 WebP statis lokal ke format yang Anda pilih secara berurutan. Setiap hasil diverifikasi signature sebelum ditawarkan untuk diunduh. File diproses lokal di browser; WebP animasi tetap ditolak agar frame tidak hilang diam-diam.",
+      "WebP ke Gambar mengubah hingga 20 WebP statis lokal ke format yang Anda pilih secara berurutan, dengan opsi rasio output, mode fit, dan warna latar. Setiap hasil diverifikasi signature sebelum ditawarkan untuk diunduh. File diproses lokal di browser; WebP animasi tetap ditolak agar frame tidak hilang diam-diam.",
     steps: [
       "Pilih hingga 20 berkas WebP statis, masing-masing maksimal 15 MB dan 8 megapiksel.",
       "Pilih format keluaran: PNG, JPG, GIF, BMP, atau AVIF. Format berlaku untuk seluruh antrean.",
-      "Atur kualitas untuk JPG atau AVIF bila diperlukan.",
+      "Atur kualitas JPG/AVIF, rasio output, mode fit, dan latar bila diperlukan.",
       "Proses antrean; setiap hasil diverifikasi dan tersedia untuk diunduh satu per satu atau sebagai ZIP.",
     ],
     useCases: [
@@ -225,7 +235,12 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
       {
         question: "Apa yang terjadi pada transparansi?",
         answer:
-          "PNG dan AVIF mempertahankan alpha bila encoder mendukungnya. JPG dan BMP meratakan area transparan ke putih; GIF memakai transparansi satu tingkat dan palet maksimal 256 warna.",
+          "PNG, GIF, dan AVIF dapat mempertahankan alpha bila latar Transparan dipilih. JPG dan BMP selalu meratakan area transparan; warna latarnya dapat diubah lewat opsi Warna solid (default putih).",
+      },
+      {
+        question: "Bisakah memotong gambar ke rasio tertentu?",
+        answer:
+          "Bisa. Pilih rasio output 1:1, 4:3, 3:4, 16:9, atau 9:16 lalu tentukan mode fit. Contain memuat seluruh gambar dan mengisi ruang kosong dengan latar; cover memenuhi kanvas dan memotong tepi yang berlebih. Rasio Asli tidak melakukan crop.",
       },
       {
         question: "Berapa batas file, jumlah, dan dimensi?",

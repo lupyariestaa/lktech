@@ -232,10 +232,30 @@ export function computeFitGeometry(
   return { canvasW: cw, canvasH: ch, sx: 0, sy: 0, sw: iw, sh: ih, dx, dy, dw, dh };
 }
 
+/** Pilihan rasio kanvas output yang tersedia di kedua konverter WebP. */
+export const OUTPUT_RATIOS = [
+  { value: "original", label: "Asli (tanpa crop)", ratio: 0 },
+  { value: "1:1", label: "1:1", ratio: 1 },
+  { value: "4:3", label: "4:3", ratio: 4 / 3 },
+  { value: "3:4", label: "3:4", ratio: 3 / 4 },
+  { value: "16:9", label: "16:9", ratio: 16 / 9 },
+  { value: "9:16", label: "9:16", ratio: 9 / 16 },
+] as const;
+
+export type OutputRatio = (typeof OUTPUT_RATIOS)[number]["value"];
+
+/** Rasio numerik untuk pilihan `OutputRatio`; `undefined` = ikuti sumber. */
+export function parseOutputRatio(value: string): number | undefined {
+  const found = OUTPUT_RATIOS.find((option) => option.value === value);
+  return found && found.ratio > 0 ? found.ratio : undefined;
+}
+
 /**
- * Hitung ukuran kanvas output: bounded oleh `maxDim`, lalu disesuaikan
- * rasio aspek target. Bila tidak ada `targetRatio`, kanvas = ukuran sumber
- * (sama dengan `computeTargetSize`).
+ * Hitung ukuran kanvas output berdasarkan rasio target, tanpa pernah
+ * memperbesar melebihi batas sumber. Kotak rasio dipilih sebagai area
+ * terbesar yang masih muat di dalam dimensi sumber, lalu dibatasi `maxDim`.
+ *
+ * Bila `targetRatio` tidak diberikan, hasilnya sama dengan `computeTargetSize`.
  */
 export function computeCanvasSize(
   srcW: number,
@@ -245,21 +265,28 @@ export function computeCanvasSize(
 ): { width: number; height: number } {
   const iw = Math.max(1, Math.round(srcW));
   const ih = Math.max(1, Math.round(srcH));
-  if (!Number.isFinite(targetRatio) || targetRatio! <= 0) {
+  if (!Number.isFinite(targetRatio) || (targetRatio ?? 0) <= 0) {
     const r = computeTargetSize(iw, ih, maxDim);
     return { width: r.width, height: r.height };
   }
-  const ratio = targetRatio!;
-  const longest = Math.max(iw, ih);
-  const scale = Math.min(1, maxDim / longest);
-  const scaledW = Math.max(1, Math.round(iw * scale));
-  const scaledH = Math.max(1, Math.round(ih * scale));
-  if (ratio >= 1) {
-    const h = Math.max(1, Math.round(scaledW / ratio));
-    return { width: scaledW, height: Math.min(h, maxDim) };
+
+  const ratio = targetRatio as number;
+  let width = iw;
+  let height = ih;
+  if (ratio >= iw / ih) {
+    // Rasio target lebih lebar → lebar sumber menjadi batas.
+    height = Math.max(1, Math.round(iw / ratio));
+  } else {
+    width = Math.max(1, Math.round(ih * ratio));
   }
-  const w = Math.max(1, Math.round(scaledH * ratio));
-  return { width: Math.min(w, maxDim), height: scaledH };
+
+  const longest = Math.max(width, height);
+  if (Number.isFinite(maxDim) && maxDim > 0 && longest > maxDim) {
+    const scale = maxDim / longest;
+    width = Math.max(1, Math.round(width * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
+  return { width, height };
 }
 
 /** Validasi warna latar hex (#rgb, #rrggbb, #rgba, #rrggbbaa). */
