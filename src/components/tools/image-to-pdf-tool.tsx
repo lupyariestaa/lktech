@@ -10,6 +10,7 @@ import {
   FileText,
   Loader2,
   RotateCcw,
+  RotateCw,
   Trash2,
 } from "lucide-react";
 import { ImageDropzone } from "@/components/tools/image-dropzone";
@@ -19,11 +20,22 @@ import {
   IMAGE_LIMITS,
   PDF_PAGE_PRESETS,
   buildOutputName,
+  computeCanvasSize,
+  computeFitGeometry,
   computeTargetSize,
   fitImageOnPage,
   formatBytes,
+  hexToRgbUnit,
+  isPdfSignature,
+  isValidHexColor,
+  normalizePdfRotation,
+  readableTextColor,
+  resolvePageSize,
+  rotateSize,
   validateImageDimensions,
   validateImageFile,
+  type PageOrientation,
+  type PdfRotation,
 } from "@/lib/tools/image-tool-pure";
 import {
   canvasToBlob,
@@ -35,15 +47,49 @@ import { cn } from "@/lib/utils";
 
 type Status = "idle" | "working" | "done" | "error";
 type PageMode = keyof typeof PDF_PAGE_PRESETS | "fit";
+type FitMode = "contain" | "cover";
 
-type Item = { id: string; file: File; previewUrl: string };
+type Item = {
+  id: string;
+  file: File;
+  previewUrl: string;
+  rotation: PdfRotation;
+};
 type Result = { url: string; name: string; size: number; pages: number };
 
 const PAGE_OPTIONS: Array<{ value: PageMode; label: string }> = [
-  { value: "a4", label: "A4 (potret)" },
-  { value: "letter", label: "Letter (potret)" },
+  { value: "a4", label: "A4" },
+  { value: "letter", label: "Letter" },
+  { value: "legal", label: "Legal" },
   { value: "fit", label: "Sesuaikan ukuran gambar" },
 ];
+
+const ORIENTATION_OPTIONS: Array<{ value: PageOrientation; label: string }> = [
+  { value: "portrait", label: "Potret" },
+  { value: "landscape", label: "Lanskap" },
+  { value: "auto", label: "Otomatis (ikuti gambar)" },
+];
+
+const FIT_OPTIONS: Array<{ value: FitMode; label: string; hint: string }> = [
+  { value: "contain", label: "Contain", hint: "Muat penuh, latar mengisi ruang" },
+  { value: "cover", label: "Cover", hint: "Penuhi halaman, tepi dipotong" },
+];
+
+/** `<input type="color">` hanya menerima bentuk #rrggbb. */
+function colorInputValue(hex: string): string {
+  if (!isValidHexColor(hex)) return "#ffffff";
+  let value = hex.slice(1);
+  if (value.length === 3 || value.length === 4) {
+    value = value
+      .slice(0, 3)
+      .split("")
+      .map((part) => part + part)
+      .join("");
+  } else {
+    value = value.slice(0, 6);
+  }
+  return `#${value}`;
+}
 
 /** ID unik sederhana (fallback bila `crypto.randomUUID` tak tersedia). */
 function makeId(): string {
@@ -57,7 +103,13 @@ function makeId(): string {
 export function ImageToPdfTool() {
   const [items, setItems] = useState<Item[]>([]);
   const [pageMode, setPageMode] = useState<PageMode>("a4");
+  const [orientation, setOrientation] = useState<PageOrientation>("portrait");
   const [margin, setMargin] = useState(24);
+  const [fitMode, setFitMode] = useState<FitMode>("contain");
+  const [background, setBackground] = useState("#ffffff");
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const [pageNumbers, setPageNumbers] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
@@ -112,7 +164,7 @@ export function ImageToPdfTool() {
       }
       const previewUrl = URL.createObjectURL(f);
       previewsRef.current.add(previewUrl);
-      accepted.push({ id: makeId(), file: f, previewUrl });
+      accepted.push({ id: makeId(), file: f, previewUrl, rotation: 0 });
       count += 1;
     }
 
@@ -148,6 +200,17 @@ export function ImageToPdfTool() {
     clearResult();
   };
 
+  const rotateItem = (id: string) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, rotation: normalizePdfRotation(item.rotation + 90) }
+          : item,
+      ),
+    );
+    clearResult();
+  };
+
   const reset = () => {
     for (const u of previewsRef.current) URL.revokeObjectURL(u);
     previewsRef.current.clear();
@@ -160,15 +223,37 @@ export function ImageToPdfTool() {
 
   const buildPdf = async () => {
     if (items.length === 0) return;
+    if (!isValidHexColor(background)) {
+      setError("Kode warna latar tidak valid. Gunakan format #rrggbb.");
+      setStatus("error");
+      return;
+    }
     clearResult();
     setStatus("working");
     setError(null);
     setProgress({ done: 0, total: items.length });
     try {
-      const { PDFDocument } = await import("pdf-lib");
+      const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
       const pdf = await PDFDocument.create();
       pdf.setProducer("LKTech Tools");
       pdf.setCreator("LKTech Tools");
+      if (title.trim()) pdf.setTitle(title.trim());
+      if (author.trim()) pdf.setAuthor(author.trim());
+
+      const backgroundRgb = hexToRgbUnit(background);
+      if (!backgroundRgb) throw new Error("Kode warna latar tidak valid.");
+      const pageBackground = rgb(
+        backgroundRgb.r,
+        backgroundRgb.g,
+        backgroundRgb.b,
+      );
+      const textColor =
+        hexToRgbUnit(readableTextColor(background)) ??
+        { r: 0.06, g: 0.09, b: 0.16 };
+      const pageNumberFont =
+        pageNumbers && pageMode !== "fit"
+          ? await pdf.embedFont(StandardFonts.Helvetica)
+          : null;
 
       let done = 0;
       for (const item of items) {
@@ -177,21 +262,97 @@ export function ImageToPdfTool() {
         try {
           const dimCheck = validateImageDimensions(decoded.width, decoded.height);
           if (!dimCheck.ok) throw new Error(dimCheck.reason);
-          const target = computeTargetSize(
-            decoded.width,
-            decoded.height,
-            IMAGE_LIMITS.maxOutputDimension,
-          );
+          const rotation = normalizePdfRotation(item.rotation);
+          const rotated = rotateSize(decoded.width, decoded.height, rotation);
           const useJpeg = item.file.type === "image/jpeg";
-          const canvas = createCanvas(target.width, target.height);
+
+          let pageW: number;
+          let pageH: number;
+          if (pageMode === "fit") {
+            const target = computeTargetSize(
+              rotated.width,
+              rotated.height,
+              IMAGE_LIMITS.maxOutputDimension,
+            );
+            pageW = target.width;
+            pageH = target.height;
+          } else {
+            const size = resolvePageSize(
+              PDF_PAGE_PRESETS[pageMode],
+              orientation,
+              rotated.width,
+              rotated.height,
+            );
+            pageW = size.width;
+            pageH = size.height;
+          }
+
+          const pageMargin = pageMode === "fit" ? 0 : margin;
+          const contentW = Math.max(1, pageW - pageMargin * 2);
+          const contentH = Math.max(1, pageH - pageMargin * 2);
+          const useCover = pageMode !== "fit" && fitMode === "cover";
+
+          let canvasW: number;
+          let canvasH: number;
+          let crop: ReturnType<typeof computeFitGeometry> | null = null;
+          if (useCover) {
+            // Kanvas mengikuti rasio area konten agar cover hanya memotong tepi.
+            const box = computeCanvasSize(
+              rotated.width,
+              rotated.height,
+              IMAGE_LIMITS.maxOutputDimension,
+              contentW / contentH,
+            );
+            canvasW = box.width;
+            canvasH = box.height;
+            crop = computeFitGeometry(
+              rotated.width,
+              rotated.height,
+              canvasW,
+              canvasH,
+              "cover",
+            );
+          } else {
+            const target = computeTargetSize(
+              rotated.width,
+              rotated.height,
+              IMAGE_LIMITS.maxOutputDimension,
+            );
+            canvasW = target.width;
+            canvasH = target.height;
+          }
+
+          const canvas = createCanvas(canvasW, canvasH);
           const ctx = canvas.getContext("2d");
           if (!ctx) throw new Error("Kanvas gambar tidak tersedia di browser ini.");
           if (useJpeg) {
-            // JPEG tak mendukung alfa → latar putih agar transparan tidak jadi hitam.
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(0, 0, target.width, target.height);
+            // JPEG tak mendukung alfa → latar halaman agar transparan tidak jadi hitam.
+            ctx.fillStyle = background;
+            ctx.fillRect(0, 0, canvasW, canvasH);
           }
-          ctx.drawImage(decoded.source, 0, 0, target.width, target.height);
+
+          ctx.save();
+          if (crop) {
+            const scaleX = canvasW / crop.sw;
+            const scaleY = canvasH / crop.sh;
+            ctx.translate(-crop.sx * scaleX, -crop.sy * scaleY);
+            ctx.scale(scaleX, scaleY);
+          } else {
+            ctx.scale(canvasW / rotated.width, canvasH / rotated.height);
+          }
+          if (rotation === 90) {
+            ctx.translate(rotated.width, 0);
+            ctx.rotate(Math.PI / 2);
+          } else if (rotation === 180) {
+            ctx.translate(rotated.width, rotated.height);
+            ctx.rotate(Math.PI);
+          } else if (rotation === 270) {
+            ctx.translate(0, rotated.height);
+            ctx.rotate(-Math.PI / 2);
+          }
+          ctx.drawImage(decoded.source, 0, 0);
+          ctx.restore();
+
           const blob = await canvasToBlob(
             canvas,
             useJpeg ? "image/jpeg" : "image/png",
@@ -200,17 +361,20 @@ export function ImageToPdfTool() {
           const bytes = new Uint8Array(await blob.arrayBuffer());
           const embedded = useJpeg ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
 
-          const pageW =
-            pageMode === "fit" ? target.width : PDF_PAGE_PRESETS[pageMode].width;
-          const pageH =
-            pageMode === "fit" ? target.height : PDF_PAGE_PRESETS[pageMode].height;
           const page = pdf.addPage([pageW, pageH]);
+          page.drawRectangle({
+            x: 0,
+            y: 0,
+            width: pageW,
+            height: pageH,
+            color: pageBackground,
+          });
           const fit = fitImageOnPage(
             embedded.width,
             embedded.height,
             pageW,
             pageH,
-            pageMode === "fit" ? 0 : margin,
+            pageMargin,
           );
           page.drawImage(embedded, {
             x: fit.x,
@@ -218,6 +382,19 @@ export function ImageToPdfTool() {
             width: fit.width,
             height: fit.height,
           });
+
+          if (pageNumberFont) {
+            const label = `${done + 1} / ${items.length}`;
+            const size = 9;
+            const textWidth = pageNumberFont.widthOfTextAtSize(label, size);
+            page.drawText(label, {
+              x: (pageW - textWidth) / 2,
+              y: Math.max(10, pageMargin / 2 - 4),
+              size,
+              font: pageNumberFont,
+              color: rgb(textColor.r, textColor.g, textColor.b),
+            });
+          }
         } finally {
           decoded.release();
         }
@@ -226,6 +403,9 @@ export function ImageToPdfTool() {
       }
 
       const bytes = await pdf.save();
+      if (!isPdfSignature(bytes)) {
+        throw new Error("PDF gagal diverifikasi: signature %PDF- tidak ditemukan.");
+      }
       const arrayBuffer = bytes.buffer.slice(
         bytes.byteOffset,
         bytes.byteOffset + bytes.byteLength,
@@ -239,7 +419,7 @@ export function ImageToPdfTool() {
         url,
         name: buildOutputName(items[0]?.file.name ?? "", "pdf", "dokumen"),
         size: blob.size,
-        pages: items.length,
+        pages: pdf.getPageCount(),
       });
       setStatus("done");
     } catch (e) {
@@ -251,6 +431,8 @@ export function ImageToPdfTool() {
   };
 
   const working = status === "working";
+  const backgroundValid = isValidHexColor(background);
+  const totalInputBytes = items.reduce((sum, item) => sum + item.file.size, 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -315,6 +497,7 @@ export function ImageToPdfTool() {
                   </span>
                   <span className="block text-xs text-muted">
                     {formatBytes(item.file.size)}
+                    {item.rotation > 0 && ` · rotasi ${item.rotation}°`}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
@@ -331,6 +514,13 @@ export function ImageToPdfTool() {
                     onClick={() => moveItem(item.id, 1)}
                   >
                     <ArrowDown className="h-4 w-4" />
+                  </IconButton>
+                  <IconButton
+                    label={`Putar ${item.file.name} 90 derajat`}
+                    disabled={working}
+                    onClick={() => rotateItem(item.id)}
+                  >
+                    <RotateCw className="h-4 w-4" />
                   </IconButton>
                   <IconButton
                     label="Hapus gambar"
@@ -370,6 +560,35 @@ export function ImageToPdfTool() {
                 pageMode === "fit" && "opacity-50",
               )}
             >
+              <span className="text-xs font-semibold text-secondary">Orientasi halaman</span>
+              <select
+                value={orientation}
+                onChange={(e) => {
+                  setOrientation(e.target.value as PageOrientation);
+                  clearResult();
+                }}
+                disabled={working || pageMode === "fit"}
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              >
+                {ORIENTATION_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <span className="text-[11px] text-muted">
+                {pageMode === "fit"
+                  ? "Ukuran halaman mengikuti gambar."
+                  : "Otomatis mengikuti rasio tiap gambar."}
+              </span>
+            </label>
+
+            <label
+              className={cn(
+                "flex flex-col gap-2 rounded-2xl border border-slate-200 p-4",
+                pageMode === "fit" && "opacity-50",
+              )}
+            >
               <span className="flex items-center justify-between text-xs font-semibold text-secondary">
                 Tepi halaman
                 <span className="font-mono text-muted">{margin} pt</span>
@@ -388,13 +607,149 @@ export function ImageToPdfTool() {
                 className="h-2 w-full cursor-pointer accent-primary"
               />
               <span className="text-[11px] text-muted">
-                Jarak putih di sekeliling gambar.
+                Jarak tepi di sekeliling gambar.
               </span>
             </label>
+
+            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
+              <span className="text-xs font-semibold text-secondary">Mode gambar</span>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Mode gambar">
+                {FIT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={
+                      working || (opt.value === "cover" && pageMode === "fit")
+                    }
+                    aria-pressed={fitMode === opt.value}
+                    onClick={() => {
+                      setFitMode(opt.value);
+                      clearResult();
+                    }}
+                    className={cn(
+                      "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed",
+                      fitMode === opt.value
+                        ? "border-primary bg-primary-50 font-semibold text-primary"
+                        : "border-slate-200 text-secondary hover:border-primary/40",
+                    )}
+                  >
+                    <span className="block font-semibold">{opt.label}</span>
+                    <span className="mt-0.5 block opacity-70">{opt.hint}</span>
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] text-muted">
+                {pageMode === "fit"
+                  ? "Contain selalu dipakai saat halaman mengikuti gambar."
+                  : fitMode === "cover"
+                    ? "Cover memotong tepi gambar agar memenuhi area halaman."
+                    : "Contain memuat seluruh gambar; latar mengisi ruang kosong."}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4 sm:col-span-2">
+              <span className="text-xs font-semibold text-secondary">Latar halaman</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Pilih warna latar halaman"
+                  value={colorInputValue(background)}
+                  disabled={working}
+                  onChange={(e) => {
+                    setBackground(e.target.value);
+                    clearResult();
+                  }}
+                  className="h-9 w-12 cursor-pointer rounded-lg border border-slate-200 bg-white p-1 disabled:cursor-not-allowed"
+                />
+                <input
+                  type="text"
+                  aria-label="Kode warna latar halaman"
+                  value={background}
+                  maxLength={9}
+                  disabled={working}
+                  onChange={(e) => {
+                    setBackground(e.target.value);
+                    clearResult();
+                  }}
+                  className={cn(
+                    "h-9 w-32 rounded-lg border px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none",
+                    backgroundValid ? "border-slate-200" : "border-rose-300",
+                  )}
+                />
+                <span
+                  className={cn(
+                    "text-[11px]",
+                    backgroundValid ? "text-muted" : "text-rose-600",
+                  )}
+                >
+                  {backgroundValid
+                    ? "Gunakan format #rrggbb."
+                    : "Kode warna tidak valid."}
+                </span>
+              </div>
+              <span className="text-[11px] text-muted">
+                Gambar transparan menampilkan warna latar ini secara konsisten.
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4 sm:col-span-2">
+              <span className="text-xs font-semibold text-secondary">
+                Metadata dokumen (opsional)
+              </span>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  aria-label="Judul dokumen"
+                  placeholder="Judul dokumen"
+                  value={title}
+                  maxLength={120}
+                  disabled={working}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    clearResult();
+                  }}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  aria-label="Penulis dokumen"
+                  placeholder="Penulis"
+                  value={author}
+                  maxLength={80}
+                  disabled={working}
+                  onChange={(e) => {
+                    setAuthor(e.target.value);
+                    clearResult();
+                  }}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                />
+              </div>
+              <label className="mt-1 flex items-center gap-2 text-xs text-secondary">
+                <input
+                  type="checkbox"
+                  checked={pageNumbers}
+                  disabled={working || pageMode === "fit"}
+                  onChange={(e) => {
+                    setPageNumbers(e.target.checked);
+                    clearResult();
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 accent-primary"
+                />
+                Nomor halaman
+                <span className="text-muted">
+                  {pageMode === "fit"
+                    ? "(tidak tersedia untuk ukuran gambar)"
+                    : "(di bagian bawah halaman)"}
+                </span>
+              </label>
+            </div>
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button onClick={buildPdf} disabled={working}>
+            <Button
+              onClick={buildPdf}
+              disabled={working || !backgroundValid || items.length === 0}
+            >
               {working ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -407,6 +762,9 @@ export function ImageToPdfTool() {
                 </>
               )}
             </Button>
+            <p className="text-xs text-muted">
+              {items.length} halaman · total input {formatBytes(totalInputBytes)}
+            </p>
           </div>
         </div>
       )}

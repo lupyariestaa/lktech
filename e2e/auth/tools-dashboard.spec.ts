@@ -1,6 +1,7 @@
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
 import { Buffer } from "node:buffer";
 import { readFile } from "node:fs/promises";
+import { PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { E2E_ACCOUNTS } from "../../scripts/emulator-fixtures";
 
 type BrowserStorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
@@ -80,6 +81,30 @@ async function inspectResultImage(
     },
     { url, points },
   );
+}
+
+/** Ambil dimensi gambar tertanam (XObject) dari PDF hasil. */
+async function embeddedImageSizes(
+  bytes: Buffer,
+): Promise<Array<{ width: number; height: number }>> {
+  const pdf = await PDFDocument.load(bytes);
+  const sizes: Array<{ width: number; height: number }> = [];
+  for (const page of pdf.getPages()) {
+    const xObjects = page.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict);
+    if (!xObjects) continue;
+    for (const [, ref] of xObjects.entries()) {
+      const stream = pdf.context.lookup(ref);
+      if (!(stream instanceof PDFRawStream)) continue;
+      if (stream.dict.lookup(PDFName.of("Subtype"))?.toString() !== "/Image") {
+        continue;
+      }
+      sizes.push({
+        width: Number(stream.dict.lookup(PDFName.of("Width"))?.toString()),
+        height: Number(stream.dict.lookup(PDFName.of("Height"))?.toString()),
+      });
+    }
+  }
+  return sizes;
 }
 
 async function loginThroughGoogleEmulator(page: Page) {
@@ -508,4 +533,69 @@ test("WebP ke Gambar menerapkan crop 1:1 cover dengan thumbnail antrean", async 
   await page.getByLabel("Rasio output").selectOption("original");
   await expect(page.getByText(/Pengaturan berubah/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Unduh biru\.png/ })).toHaveCount(0);
+});
+
+test("PDF Composer menerapkan rotasi, Legal lanskap, cover, latar, metadata, dan nomor halaman", async ({
+  page,
+}) => {
+  await page.goto("/tools/image-to-pdf");
+  await expect(page.getByRole("heading", { name: "Gambar ke PDF" })).toBeVisible();
+
+  const source = await solidImageBytes(page, {
+    width: 640,
+    height: 320,
+    color: "#2563eb",
+    type: "image/png",
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "papan.png",
+    mimeType: "image/png",
+    buffer: source,
+  });
+  await expect(page.getByText(/1 gambar · urutan atas ke bawah/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Putar papan.png 90 derajat" }).click();
+  await expect(page.getByText(/rotasi 90°/)).toBeVisible();
+
+  await page.getByLabel("Ukuran halaman").selectOption("legal");
+  await page.getByLabel("Orientasi halaman").selectOption("landscape");
+  await page.getByLabel("Kode warna latar halaman").fill("#ffcc00");
+  await page.getByLabel("Judul dokumen").fill("Dokumen Uji");
+  await page.getByLabel("Penulis dokumen").fill("LKTech");
+  await page.getByRole("checkbox", { name: /Nomor halaman/ }).check();
+
+  await page.getByRole("button", { name: "Buat PDF" }).click();
+  await expect(page.getByText("PDF siap diunduh", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText(/1 halaman · total input/)).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh PDF" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("papan.pdf");
+  const bytes = await readFile((await download.path()) as string);
+  expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+
+  const pdf = await PDFDocument.load(bytes);
+  expect(pdf.getPageCount()).toBe(1);
+  expect(pdf.getPage(0).getSize()).toEqual({ width: 1008, height: 612 });
+  expect(pdf.getTitle()).toBe("Dokumen Uji");
+  expect(pdf.getAuthor()).toBe("LKTech");
+  // Rotasi 90° membalik 640×320 menjadi 320×640 pada gambar tertanam.
+  expect(await embeddedImageSizes(bytes)).toEqual([{ width: 320, height: 640 }]);
+
+  // Cover memotong ke rasio area konten 960×564 (1008×612 dikurangi tepi 24 pt).
+  await page.getByRole("button", { name: "Cover" }).click();
+  await expect(page.getByRole("link", { name: "Unduh PDF" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Buat PDF" }).click();
+  await expect(page.getByText("PDF siap diunduh", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const coverDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh PDF" }).click();
+  const coverDownload = await coverDownloadPromise;
+  const coverBytes = await readFile((await coverDownload.path()) as string);
+  expect(await embeddedImageSizes(coverBytes)).toEqual([{ width: 320, height: 188 }]);
 });

@@ -281,6 +281,12 @@ Memperluas tool WebP yang sudah dirilis menjadi konverter batch yang tetap ketat
 
 ## 4.4 Gambar ke PDF → PDF Composer
 
+### Status implementasi P0 (2026-12-12)
+
+Sudah tersedia: hingga 20 gambar lokal dengan preflight signature/dimensi, urutan naik/turun, **rotasi 90° per gambar**, thumbnail, ukuran halaman A4/Letter/**Legal**/ukuran gambar, orientasi potret/lanskap/otomatis, margin, **warna latar halaman**, mode **contain/cover**, metadata opsional (judul/penulis), nomor halaman, ringkasan jumlah halaman + total input, serta verifikasi signature `%PDF-` sebelum unduhan.
+
+Belum tersedia: drag-and-drop reorder, pilihan banyak item untuk hapus/rotasi, beberapa gambar per halaman, cover page, dan estimasi ukuran keluaran.
+
 ### Kondisi awal
 
 Tool ini sudah mendukung banyak gambar, urutan dasar, pilihan A4/Letter/fit, margin, dan output lokal. Upgrade memprioritaskan pengalaman penyusunan, bukan hanya menambah format.
@@ -485,6 +491,8 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 ### Fase 4 — PDF Composer dan PDF Render Studio
 
+- ✅ PDF Composer: rotasi 90° per gambar, Legal + orientasi, latar halaman, contain/cover, metadata judul/penulis, nomor halaman, dan verifikasi signature `%PDF-`.
+- Sisa PDF Composer: drag-and-drop reorder, multi-select hapus/rotasi, beberapa gambar per halaman, cover page, dan estimasi ukuran keluaran.
 - Tingkatkan pengalaman susun gambar dan pilih halaman dengan komponen antrean/thumbnail yang sama.
 - Tambahkan ZIP untuk PDF ke gambar dan output validation.
 - Profilkan pdf.js/pdf-lib untuk dokumen batas atas; gunakan cleanup page/canvas secara disiplin.

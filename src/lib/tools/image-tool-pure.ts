@@ -52,9 +52,108 @@ export const MM_TO_PT = 72 / 25.4;
 export const PDF_PAGE_PRESETS = {
   a4: { label: "A4", width: 595.28, height: 841.89 },
   letter: { label: "Letter", width: 612, height: 792 },
+  legal: { label: "Legal", width: 612, height: 1008 },
 } as const;
 
 export type PdfPagePreset = keyof typeof PDF_PAGE_PRESETS;
+
+/** Rotasi gambar per halaman, kelipatan 90°. */
+export type PdfRotation = 0 | 90 | 180 | 270;
+
+/** Normalisasi sudut apa pun ke 0/90/180/270. */
+export function normalizePdfRotation(value: number): PdfRotation {
+  if (!Number.isFinite(value)) return 0;
+  const normalized = ((Math.round(value / 90) * 90) % 360 + 360) % 360;
+  return normalized as PdfRotation;
+}
+
+/** Ukuran gambar setelah rotasi (90°/270° menukar lebar & tinggi). */
+export function rotateSize(
+  width: number,
+  height: number,
+  rotation: number,
+): { width: number; height: number } {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const rot = normalizePdfRotation(rotation);
+  return rot === 90 || rot === 270 ? { width: h, height: w } : { width: w, height: h };
+}
+
+export type PageOrientation = "portrait" | "landscape" | "auto";
+
+/**
+ * Ukuran halaman preset sesuai orientasi. `auto` memilih lanskap bila gambar
+ * lebih lebar daripada tinggi; selain itu potret.
+ */
+export function resolvePageSize(
+  base: { width: number; height: number },
+  orientation: PageOrientation,
+  imageWidth: number,
+  imageHeight: number,
+): { width: number; height: number } {
+  const portrait = {
+    width: Math.min(base.width, base.height),
+    height: Math.max(base.width, base.height),
+  };
+  const landscape =
+    orientation === "landscape" ||
+    (orientation === "auto" && imageWidth > imageHeight);
+  return landscape
+    ? { width: portrait.height, height: portrait.width }
+    : portrait;
+}
+
+/** Parse warna hex (#rgb/#rrggbb/#rgba/#rrggbbaa) ke komponen 0..1; alpha diabaikan. */
+export function hexToRgbUnit(
+  hex: string,
+): { r: number; g: number; b: number } | null {
+  if (!isValidHexColor(hex)) return null;
+  let value = hex.slice(1);
+  if (value.length === 3 || value.length === 4) {
+    value = value
+      .slice(0, 3)
+      .split("")
+      .map((part) => part + part)
+      .join("");
+  } else {
+    value = value.slice(0, 6);
+  }
+  return {
+    r: parseInt(value.slice(0, 2), 16) / 255,
+    g: parseInt(value.slice(2, 4), 16) / 255,
+    b: parseInt(value.slice(4, 6), 16) / 255,
+  };
+}
+
+/**
+ * Warna teks (nomor halaman) yang kontras terhadap latar hex. Ambang 0,18
+ * luminansi linear membedakan latar terang dan gelap.
+ */
+export function readableTextColor(hex: string): "#0f172a" | "#ffffff" {
+  const rgb = hexToRgbUnit(hex);
+  if (!rgb) return "#0f172a";
+  const linear = (channel: number) =>
+    channel <= 0.03928
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  const luminance =
+    0.2126 * linear(rgb.r) +
+    0.7152 * linear(rgb.g) +
+    0.0722 * linear(rgb.b);
+  return luminance > 0.18 ? "#0f172a" : "#ffffff";
+}
+
+/** Verifikasi signature `%PDF-` sebelum hasil ditawarkan untuk diunduh. */
+export function isPdfSignature(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 5 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  );
+}
 
 // ===== Format & angka =====
 

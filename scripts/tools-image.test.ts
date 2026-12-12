@@ -12,10 +12,16 @@ import {
   computeTargetSize,
   fitImageOnPage,
   formatBytes,
+  hexToRgbUnit,
   isAcceptedImageType,
+  isPdfSignature,
   isValidHexColor,
+  normalizePdfRotation,
   pageSizeForImage,
   parseOutputRatio,
+  readableTextColor,
+  resolvePageSize,
+  rotateSize,
   sanitizeBaseName,
   validateImageFile,
 } from "../src/lib/tools/image-tool-pure.ts";
@@ -125,6 +131,68 @@ test("pageSizeForImage & preset halaman", () => {
   assert.deepEqual(pageSizeForImage(0, Number.NaN), { width: 1, height: 1 });
   assert.equal(PDF_PAGE_PRESETS.a4.width, 595.28);
   assert.equal(PDF_PAGE_PRESETS.letter.height, 792);
+  assert.equal(PDF_PAGE_PRESETS.legal.width, 612);
+  assert.equal(PDF_PAGE_PRESETS.legal.height, 1008);
+});
+
+test("resolvePageSize: potret, lanskap, dan otomatis mengikuti gambar", () => {
+  assert.deepEqual(resolvePageSize(PDF_PAGE_PRESETS.a4, "portrait", 1600, 800), {
+    width: 595.28,
+    height: 841.89,
+  });
+  assert.deepEqual(resolvePageSize(PDF_PAGE_PRESETS.a4, "landscape", 800, 1600), {
+    width: 841.89,
+    height: 595.28,
+  });
+  assert.deepEqual(resolvePageSize(PDF_PAGE_PRESETS.legal, "auto", 1600, 800), {
+    width: 1008,
+    height: 612,
+  });
+  assert.deepEqual(resolvePageSize(PDF_PAGE_PRESETS.legal, "auto", 800, 1600), {
+    width: 612,
+    height: 1008,
+  });
+});
+
+test("normalizePdfRotation & rotateSize: kelipatan 90 dan tukar dimensi", () => {
+  assert.equal(normalizePdfRotation(-90), 270);
+  assert.equal(normalizePdfRotation(450), 90);
+  assert.equal(normalizePdfRotation(Number.NaN), 0);
+  assert.deepEqual(rotateSize(1600, 900, 90), { width: 900, height: 1600 });
+  assert.deepEqual(rotateSize(1600, 900, 180), { width: 1600, height: 900 });
+  assert.deepEqual(rotateSize(1600, 900, 270), { width: 900, height: 1600 });
+});
+
+test("PDF cover: kanvas mengikuti rasio konten dan crop di tengah", () => {
+  const box = computeCanvasSize(1600, 800, 4096, 1);
+  assert.deepEqual(box, { width: 800, height: 800 });
+  const geo = computeFitGeometry(1600, 800, box.width, box.height, "cover");
+  assert.equal(geo.sw, 800);
+  assert.equal(geo.sh, 800);
+  assert.equal(geo.sx, 400);
+  assert.equal(geo.sy, 0);
+  assert.equal(geo.dw, 800);
+  assert.equal(geo.dh, 800);
+});
+
+test("hexToRgbUnit & readableTextColor: latar halaman", () => {
+  assert.deepEqual(hexToRgbUnit("#ff0000"), { r: 1, g: 0, b: 0 });
+  assert.deepEqual(hexToRgbUnit("#fff"), { r: 1, g: 1, b: 1 });
+  assert.deepEqual(hexToRgbUnit("#2563eb"), {
+    r: 0x25 / 255,
+    g: 0x63 / 255,
+    b: 0xeb / 255,
+  });
+  assert.equal(hexToRgbUnit("merah"), null);
+  assert.equal(readableTextColor("#ffffff"), "#0f172a");
+  assert.equal(readableTextColor("#111827"), "#ffffff");
+  assert.equal(readableTextColor("#2563eb"), "#ffffff");
+});
+
+test("isPdfSignature: wajib diawali %PDF-", () => {
+  assert.equal(isPdfSignature(new TextEncoder().encode("%PDF-1.7\n")), true);
+  assert.equal(isPdfSignature(new TextEncoder().encode("PK\u0003\u0004")), false);
+  assert.equal(isPdfSignature(new Uint8Array([0x25, 0x50])), false);
 });
 
 test("computeFitGeometry: contain tidak upscale, posisi center", () => {
