@@ -58,7 +58,7 @@ Fondasi antrean (`batch-pure.ts`) dan penulis ZIP kini tersedia untuk tool berik
 - Latar Transparan mempertahankan alpha pada output yang mendukung (WebP, PNG, GIF, AVIF). JPG/BMP selalu diratakan; warna solid menggantikan putih bawaan.
 - Mengubah pengaturan output mencabut hasil lama dan mengembalikan item ke status tunggu, sehingga hasil yang terlihat selalu sesuai kontrol.
 - Setiap item antrean menampilkan thumbnail lokal dari object URL dengan fallback ikon bila browser tidak dapat mempratinjau format; URL dicabut saat item dihapus, direset, atau halaman ditinggalkan.
-- Verifikasi: tsc/eslint bersih; `test:tools-image` 17/17, `test:tools-webp-conversion` 7/7, header 4/4, registry 18/18, halaman 16/16.
+- Verifikasi: tsc/eslint bersih; `test:tools-image` 17/17, `test:tools-webp-conversion` 7/7, header 4/4, registry 18/18, halaman 16/16; E2E auth **19/19** (2 test baru: rasio/contain/latar dengan sampel piksel + crop/cover/thumbnail). `NoFallbackError` di log server ditriase sebagai sinyal internal Next.js, bukan error aplikasi.
 
 ---
 

@@ -34,7 +34,7 @@ Dokumen ini awalnya disusun sebagai planning tool yang melengkapi **Gambar ke We
 - E2E membuktikan alur Chromium dan unduhan bernama benar, tetapi belum merupakan pengujian matriks lintas browser atau pemeriksaan independen kualitas/alpha output.
 - Build sebelumnya melaporkan circular dependency Webpack; bukan kegagalan build, namun tetap perlu ditinjau terpisah bila bundle menjadi perhatian.
 - Instalasi dependency melaporkan 34 vulnerabilities; baseline sebelum penambahan dependency tidak diketahui dan perlu audit terpisah.
-- Beberapa navigasi client dalam suite E2E mencatat log server `NoFallbackError`, meski test terkait tetap lulus; belum ditriase dan perlu ditinjau terpisah.
+- Beberapa navigasi client dalam suite E2E mencatat log server `NoFallbackError`, meski test terkait tetap lulus. **Sudah ditriase (2026-12-12):** kelas ini milik Next.js internal (`next/dist/shared/lib/no-fallback-error.external.js`), dilempar `pages-handler` dan ditangkap `next-server` sebagai sinyal internal routing, bukan error aplikasi. Tidak ada perubahan kode yang diperlukan; log dapat diabaikan saat menilai hasil E2E.
 - Deploy produksi sempat gagal pada commit `35a0bc5` karena typecheck CI; setelah diperbaiki, `https://lktech.vercel.app/tools` memuat tool baru. Domain kustom `lktech.id` tidak terselesaikan (NXDOMAIN) dari resolver publik; produksi saat ini diakses lewat `lktech.vercel.app`.
 
 ---

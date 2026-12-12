@@ -27,6 +27,61 @@ const ONE_PIXEL_RED_PNG = Buffer.from(
   "base64",
 );
 
+/** Buat gambar solid di browser agar fixture tidak bergantung file biner repo. */
+async function solidImageBytes(
+  page: Page,
+  options: {
+    width: number;
+    height: number;
+    color: string;
+    type: "image/png" | "image/webp";
+  },
+): Promise<Buffer> {
+  const bytes = await page.evaluate(async ({ width, height, color, type }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas unavailable");
+    context.fillStyle = color;
+    context.fillRect(0, 0, width, height);
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (output) => (output ? resolve(output) : reject(new Error("Image encode failed"))),
+        type,
+      ),
+    );
+    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  }, options);
+  return Buffer.from(bytes);
+}
+
+/** Baca dimensi dan sampel piksel dari object URL hasil di halaman. */
+async function inspectResultImage(
+  page: Page,
+  url: string,
+  points: Array<{ x: number; y: number }>,
+): Promise<{ width: number; height: number; pixels: number[][] }> {
+  return page.evaluate(
+    async ({ url, points }) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas unavailable");
+      context.drawImage(image, 0, 0);
+      const pixels = points.map((point) =>
+        Array.from(context.getImageData(point.x, point.y, 1, 1).data),
+      );
+      return { width: image.naturalWidth, height: image.naturalHeight, pixels };
+    },
+    { url, points },
+  );
+}
+
 async function loginThroughGoogleEmulator(page: Page) {
   page.on("pageerror", (error) => console.error("[auth e2e pageerror]", error));
   page.on("console", (message) => {
@@ -339,4 +394,118 @@ test("batch Gambar ke WebP memproses dua gambar dan membuat ZIP valid", async ({
   await page.getByRole("button", { name: "Bersihkan" }).click();
   await expect(page.getByRole("heading", { name: "Antrean gambar" })).toHaveCount(0);
   await expect(zipLink).toHaveCount(0);
+});
+
+test("Gambar ke WebP menerapkan rasio 1:1, contain, latar solid, dan mencabut hasil saat pengaturan berubah", async ({
+  page,
+}) => {
+  await page.goto("/tools/image-to-webp");
+  await expect(page.getByRole("heading", { name: "Gambar ke WebP" })).toBeVisible();
+
+  const source = await solidImageBytes(page, {
+    width: 64,
+    height: 32,
+    color: "#2563eb",
+    type: "image/png",
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "biru.png",
+    mimeType: "image/png",
+    buffer: source,
+  });
+  await expect(page.getByText(/1 item · 0 berhasil/)).toBeVisible();
+  // Thumbnail antrean memakai object URL lokal.
+  await expect(
+    page.locator('section[aria-label="Antrean gambar"] ul li img'),
+  ).toHaveCount(1);
+
+  // Kualitas maksimum membuat sampel warna deterministik (WebP tetap lossy).
+  await page.locator('input[type="range"]').fill("1");
+  await page.getByLabel("Rasio output").selectOption("1:1");
+  await expect(page.getByRole("button", { name: "Contain" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("radio", { name: /Warna solid/ }).check();
+  await page.getByLabel("Kode warna latar hex").fill("#ff0000");
+
+  await page.getByRole("button", { name: "Proses semua" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Selesai: 1 gambar berhasil diubah ke WebP.",
+    { timeout: 30_000 },
+  );
+  // Sumber 64×32 dengan rasio 1:1 → kotak 32×32 (tanpa upscale).
+  await expect(page.getByText(/32 × 32 px/)).toBeVisible();
+
+  const href = await page
+    .getByRole("link", { name: /Unduh biru\.webp/ })
+    .getAttribute("href");
+  expect(href).toBeTruthy();
+  const inspected = await inspectResultImage(page, href as string, [
+    { x: 16, y: 3 },
+    { x: 16, y: 16 },
+  ]);
+  expect([inspected.width, inspected.height]).toEqual([32, 32]);
+  const [top, middle] = inspected.pixels;
+  // Baris atas adalah ruang contain yang diisi latar merah.
+  expect(top[0]).toBeGreaterThan(200);
+  expect(top[1]).toBeLessThan(70);
+  expect(top[2]).toBeLessThan(70);
+  // Baris tengah tetap berisi gambar biru.
+  expect(middle[2]).toBeGreaterThan(170);
+  expect(middle[0]).toBeLessThan(100);
+
+  // Mengubah latar harus mencabut hasil lama agar tidak ada unduhan basi.
+  await page.getByRole("radio", { name: /Transparan/ }).check();
+  await expect(page.getByText(/Pengaturan berubah/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Unduh biru\.webp/ })).toHaveCount(0);
+  await expect(page.getByText(/1 item · 0 berhasil/)).toBeVisible();
+});
+
+test("WebP ke Gambar menerapkan crop 1:1 cover dengan thumbnail antrean", async ({ page }) => {
+  await page.goto("/tools/webp-to-image");
+  await expect(page.getByRole("heading", { name: "Batch WebP ke Gambar" })).toBeVisible();
+
+  const source = await solidImageBytes(page, {
+    width: 8,
+    height: 4,
+    color: "#2563eb",
+    type: "image/webp",
+  });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "biru.webp",
+    mimeType: "image/webp",
+    buffer: source,
+  });
+  await expect(page.getByText(/1 item · 0 berhasil/)).toBeVisible();
+  await expect(
+    page.locator('section[aria-label="Antrean WebP"] ul li img'),
+  ).toHaveCount(1);
+
+  await page.getByLabel("Rasio output").selectOption("1:1");
+  await page.getByRole("button", { name: "Cover" }).click();
+  await expect(page.getByRole("button", { name: "Cover" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await page.getByRole("button", { name: "Proses semua" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Selesai: 1 WebP berhasil diubah ke PNG.",
+    { timeout: 30_000 },
+  );
+  await expect(page.getByText(/4 × 4 px/)).toBeVisible();
+
+  const href = await page
+    .getByRole("link", { name: /Unduh biru\.png/ })
+    .getAttribute("href");
+  expect(href).toBeTruthy();
+  const inspected = await inspectResultImage(page, href as string, [{ x: 2, y: 2 }]);
+  expect([inspected.width, inspected.height]).toEqual([4, 4]);
+  expect(inspected.pixels[0][2]).toBeGreaterThan(170);
+
+  // Ganti rasio mencabut hasil lama dan mengembalikan item ke status tunggu.
+  await page.getByLabel("Rasio output").selectOption("original");
+  await expect(page.getByText(/Pengaturan berubah/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Unduh biru\.png/ })).toHaveCount(0);
 });
