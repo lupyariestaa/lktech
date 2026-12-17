@@ -13,6 +13,7 @@ export const TEXT_LIMITS = {
 
 export type JsonIndent = 2 | 4 | "tab";
 export type TextMode = "json-pretty" | "json-minify" | "text-clean";
+export type LineEnding = "lf" | "crlf";
 
 export type TextStats = {
   chars: number;
@@ -25,6 +26,8 @@ export type TransformOptions = {
   mode: TextMode;
   indent?: JsonIndent;
   sortKeys?: boolean;
+  lineEnding?: LineEnding;
+  removeDuplicateLines?: boolean;
 };
 
 export type TransformResult =
@@ -85,6 +88,59 @@ export function cleanText(text: string): string {
 }
 
 /**
+ * Hapus baris duplikat, mempertahankan kemunculan pertama dan urutannya.
+ * Baris kosong beruntun ikut diringkas agar hasil dedupe tetap rapi.
+ */
+export function dedupeLines(text: string): string {
+  const seen = new Set<string>();
+  return normalizeLineEndings(text ?? "", "lf")
+    .split("\n")
+    .filter((line) => {
+      if (seen.has(line)) return false;
+      seen.add(line);
+      return true;
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+/**
+ * Pesan error JSON yang aman: lokasi baris/kolom dihitung dari indeks karakter
+ * bila engine menyertakannya, tanpa menggemakan isi masukan.
+ */
+export function describeJsonError(input: string, error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  const positionMatch = message.match(/position\s+(\d+)/i);
+  const lineColumnMatch = message.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+  let line: number | null = null;
+  let column: number | null = null;
+  if (lineColumnMatch) {
+    line = Number(lineColumnMatch[1]);
+    column = Number(lineColumnMatch[2]);
+  } else if (positionMatch) {
+    const index = Math.min(
+      Math.max(0, Number(positionMatch[1])),
+      (input ?? "").length,
+    );
+    const before = (input ?? "").slice(0, index);
+    const lines = before.split(/\r\n|\r|\n/);
+    line = lines.length;
+    column = lines[lines.length - 1].length + 1;
+  }
+  if (
+    line !== null &&
+    column !== null &&
+    Number.isFinite(line) &&
+    Number.isFinite(column) &&
+    line >= 1 &&
+    column >= 1
+  ) {
+    return `JSON tidak valid di baris ${line}, kolom ${column}. Periksa koma, kutip, atau kurung di sekitarnya.`;
+  }
+  return "JSON tidak valid. Periksa koma, kutip, atau kurung yang hilang.";
+}
+
+/**
  * Transformasi teks sesuai mode.
  * - `json-pretty`: validasi JSON lalu cetak rapi.
  * - `json-minify`: validasi JSON lalu cetak satu baris.
@@ -106,7 +162,9 @@ export function transformText(
   }
 
   if (options.mode === "text-clean") {
-    const output = cleanText(value);
+    let output = cleanText(value);
+    if (options.removeDuplicateLines) output = dedupeLines(output);
+    output = normalizeLineEndings(output, options.lineEnding ?? "lf");
     return { ok: true, output, stats: countTextStats(output) };
   }
 
@@ -114,8 +172,11 @@ export function transformText(
   try {
     parsed = JSON.parse(value);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "JSON tidak valid.";
-    return { ok: false, error: `JSON tidak valid: ${message}`, stats: inputStats };
+    return {
+      ok: false,
+      error: describeJsonError(value, error),
+      stats: inputStats,
+    };
   }
 
   const prepared = options.sortKeys ? sortKeysDeep(parsed) : parsed;

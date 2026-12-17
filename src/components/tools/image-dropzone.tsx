@@ -15,6 +15,7 @@ export function ImageDropzone({
   disabled = false,
   hint,
   label = "Pilih gambar",
+  dropHint = "atau seret & lepas gambar ke sini",
 }: {
   onFiles: (files: FileList | File[]) => void;
   accept: string;
@@ -22,6 +23,8 @@ export function ImageDropzone({
   disabled?: boolean;
   hint?: string;
   label?: string;
+  /** Salinannya dapat disesuaikan untuk tool non-gambar seperti PDF. */
+  dropHint?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -54,7 +57,7 @@ export function ImageDropzone({
         <ImagePlus className="h-4 w-4" />
         {label}
       </button>
-      <p className="mt-3 text-xs text-muted">atau seret &amp; lepas gambar ke sini</p>
+      <p className="mt-3 text-xs text-muted">{dropHint}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
       <input
         ref={inputRef}

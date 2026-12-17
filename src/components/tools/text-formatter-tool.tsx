@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, Copy, Download, Eraser, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, Check, Copy, Download, Eraser, Sparkles, Wand2 } from "lucide-react";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import {
   TEXT_LIMITS,
   countTextStats,
   transformText,
   type JsonIndent,
+  type LineEnding,
   type TextMode,
   type TextStats,
 } from "@/lib/tools/text-pure";
@@ -27,12 +28,20 @@ const INDENT_OPTIONS: Array<{ value: JsonIndent; label: string }> = [
 
 const SAMPLE = `{"nama":"LKTech","layanan":["website","mobile"],"aktif":true,"harga":{"mulai":1500000,"mata":"IDR"}}`;
 
+/** Ringkas selisih statistik dengan tanda yang jelas. */
+function formatDelta(delta: number, unit: string): string {
+  if (delta === 0) return `0 ${unit}`;
+  return `${delta > 0 ? "+" : "−"}${Math.abs(delta).toLocaleString("id-ID")} ${unit}`;
+}
+
 /** Tool Formatter Teks — rapikan JSON/teks. Diproses di browser. */
 export function TextFormatterTool() {
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<TextMode>("json-pretty");
   const [indent, setIndent] = useState<JsonIndent>(2);
   const [sortKeys, setSortKeys] = useState(false);
+  const [lineEnding, setLineEnding] = useState<LineEnding>("lf");
+  const [dedupe, setDedupe] = useState(false);
   const [output, setOutput] = useState<string | null>(null);
   const [outputStats, setOutputStats] = useState<TextStats | null>(null);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
@@ -67,6 +76,8 @@ export function TextFormatterTool() {
       mode,
       indent,
       sortKeys: isJson && sortKeys,
+      lineEnding,
+      removeDuplicateLines: !isJson && dedupe,
     });
     clearResult();
     if (!result.ok) {
@@ -95,6 +106,27 @@ export function TextFormatterTool() {
   };
 
   const downloadName = isJson ? "hasil.json" : "hasil.txt";
+  const changeSummary = useMemo(() => {
+    if (!outputStats) return null;
+    return {
+      lineDelta: outputStats.lines - inputStats.lines,
+      charDelta: outputStats.chars - inputStats.chars,
+      byteDelta: outputStats.bytes - inputStats.bytes,
+    };
+  }, [outputStats, inputStats]);
+
+  const useOutputAsInput = () => {
+    if (output === null) return;
+    if (
+      input.trim() &&
+      input !== output &&
+      !window.confirm("Ganti masukan dengan hasil? Draf masukan saat ini akan hilang.")
+    ) {
+      return;
+    }
+    setInput(output);
+    clearResult();
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -104,7 +136,10 @@ export function TextFormatterTool() {
           <span className="text-xs font-semibold text-secondary">Mode</span>
           <select
             value={mode}
-            onChange={(e) => setMode(e.target.value as TextMode)}
+            onChange={(e) => {
+              setMode(e.target.value as TextMode);
+              clearResult();
+            }}
             className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
           >
             {MODE_OPTIONS.map((o) => (
@@ -125,9 +160,10 @@ export function TextFormatterTool() {
           <select
             value={String(indent)}
             disabled={mode !== "json-pretty"}
-            onChange={(e) =>
-              setIndent(e.target.value === "tab" ? "tab" : (Number(e.target.value) as 2 | 4))
-            }
+            onChange={(e) => {
+              setIndent(e.target.value === "tab" ? "tab" : (Number(e.target.value) as 2 | 4));
+              clearResult();
+            }}
             className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
           >
             {INDENT_OPTIONS.map((o) => (
@@ -148,10 +184,53 @@ export function TextFormatterTool() {
             type="checkbox"
             checked={sortKeys}
             disabled={!isJson}
-            onChange={(e) => setSortKeys(e.target.checked)}
+            onChange={(e) => {
+              setSortKeys(e.target.checked);
+              clearResult();
+            }}
             className="h-4 w-4 accent-primary"
           />
           Urutkan kunci
+        </label>
+
+        <label
+          className={cn(
+            "flex flex-col gap-1.5",
+            isJson && "opacity-50",
+          )}
+        >
+          <span className="text-xs font-semibold text-secondary">Akhir baris</span>
+          <select
+            value={lineEnding}
+            disabled={isJson}
+            onChange={(e) => {
+              setLineEnding(e.target.value as LineEnding);
+              clearResult();
+            }}
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+          >
+            <option value="lf">LF (Unix)</option>
+            <option value="crlf">CRLF (Windows)</option>
+          </select>
+        </label>
+
+        <label
+          className={cn(
+            "flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-secondary",
+            isJson && "opacity-50",
+          )}
+        >
+          <input
+            type="checkbox"
+            checked={dedupe}
+            disabled={isJson}
+            onChange={(e) => {
+              setDedupe(e.target.checked);
+              clearResult();
+            }}
+            className="h-4 w-4 accent-primary"
+          />
+          Hapus baris duplikat
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -256,6 +335,23 @@ export function TextFormatterTool() {
                 ? `${outputStats.chars.toLocaleString("id-ID")} kar · ${outputStats.words.toLocaleString("id-ID")} kata · ${outputStats.lines.toLocaleString("id-ID")} baris · ${outputStats.bytes.toLocaleString("id-ID")} byte`
                 : "Belum ada hasil."}
             </span>
+            {changeSummary && (
+              <span className="text-xs font-semibold text-slate-600">
+                {formatDelta(changeSummary.charDelta, "karakter")} ·{" "}
+                {formatDelta(changeSummary.lineDelta, "baris")}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={useOutputAsInput}
+              disabled={output === null}
+            >
+              <ArrowDownToLine className="h-4 w-4" />
+              Pakai hasil sebagai masukan
+            </Button>
             {resultUrl && (
               <ButtonAnchor href={resultUrl} download={downloadName} variant="outline" size="sm">
                 <Download className="h-4 w-4" />

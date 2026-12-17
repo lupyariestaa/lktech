@@ -198,17 +198,18 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "text-formatter",
     title: "Formatter JSON & Teks Online yang Berjalan Lokal",
     intro:
-      "Formatter Teks merapikan JSON dengan indentasi pilihan, memadatkannya menjadi satu baris, atau membersihkan spasi dan baris kosong pada teks biasa. Isi teks tidak dikirim ke server.",
+      "Formatter Teks merapikan JSON dengan indentasi pilihan, memadatkannya menjadi satu baris, atau membersihkan spasi dan baris kosong pada teks biasa—termasuk pilihan akhir baris LF/CRLF, hapus baris duplikat, ringkasan perubahan, dan pakai hasil sebagai masukan. Isi teks tidak dikirim ke server.",
     steps: [
       "Tempel teks atau JSON ke area input.",
       "Pilih mode: rapikan JSON, minify JSON, atau bersihkan teks.",
-      "Jalankan pemrosesan dan periksa hasilnya.",
-      "Salin hasil atau unduh sebagai berkas teks/JSON.",
+      "Untuk teks: pilih akhir baris LF/CRLF dan opsi hapus baris duplikat. Untuk JSON: pilih indentasi dan urutkan kunci bila perlu.",
+      "Jalankan pemrosesan, tinjau ringkasan perubahan, lalu salin, unduh, atau pakai hasil sebagai masukan.",
     ],
     useCases: [
       "Membaca respons API JSON yang masih satu baris.",
       "Merapikan konfigurasi JSON sebelum disimpan ke repositori.",
-      "Membersihkan teks hasil salin-tempel dari spasi berlebih.",
+      "Membersihkan teks hasil salin-tempel dari spasi berlebih dan baris duplikat.",
+      "Menyiapkan file teks berakhiran CRLF untuk sistem Windows.",
       "Membuat versi minify JSON untuk kebutuhan transfer data.",
     ],
     faq: [
@@ -225,7 +226,17 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
       {
         question: "Apakah tool memvalidasi JSON?",
         answer:
-          "Ya. Mode JSON akan menampilkan pesan kesalahan bila input bukan JSON yang valid, tanpa mengirim isi teks ke mana pun.",
+          "Ya. Mode JSON akan menampilkan pesan kesalahan dengan lokasi baris/kolom bila input bukan JSON yang valid, tanpa menggemakan isi teks dan tanpa mengirimnya ke mana pun.",
+      },
+      {
+        question: "Bisakah membersihkan teks dan mengubah akhir baris?",
+        answer:
+          "Bisa. Mode Rapikan teks membuang spasi di ujung baris dan merapikan baris kosong. Anda dapat memilih akhir baris LF (Unix) atau CRLF (Windows) serta menghapus baris duplikat dengan mempertahankan kemunculan pertama.",
+      },
+      {
+        question: "Apakah hasil bisa dijadikan masukan lagi?",
+        answer:
+          "Ya. Tombol Pakai hasil sebagai masukan mengganti draf masukan dengan hasil saat ini, meminta konfirmasi lebih dulu bila draf berbeda agar tidak hilang.",
       },
       {
         question: "Bisakah mengubah JSON menjadi satu baris?",
@@ -288,12 +299,12 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "pdf-to-image",
     title: "Ubah PDF Jadi Gambar PNG/JPG di Browser",
     intro:
-      "PDF ke Gambar merender halaman PDF menjadi gambar PNG atau JPG. Anda dapat memilih resolusi dan rentang halaman, lalu mengunduh gambar per halaman. PDF tidak diunggah ke server.",
+      "PDF ke Gambar merender halaman PDF menjadi PNG atau JPG di browser. Pilih halaman dari pratinjau visual, gunakan pilihan semua/ganjil/genap/rentang, atur resolusi, lalu unduh per halaman atau sebagai ZIP. Setiap hasil diperiksa MIME, signature, dan dimensinya sebelum ditawarkan. PDF tidak diunggah ke server.",
     steps: [
       "Pilih berkas PDF dengan ukuran maksimal 25 MB.",
-      "Tentukan format gambar (PNG atau JPG) dan resolusi render.",
-      "Pilih rentang halaman yang ingin diubah.",
-      "Render, lalu unduh gambar untuk setiap halaman.",
+      "Pilih halaman lewat kartu pratinjau, atau gunakan semua, ganjil, genap, maupun rentang.",
+      "Tentukan format PNG/JPG dan preset resolusi web, standar, atau cetak.",
+      "Render halaman dipilih; unduh masing-masing hasil atau buat ZIP lokal setelah hasil selesai.",
     ],
     useCases: [
       "Mengambil pratinjau halaman PDF untuk dokumentasi.",
@@ -310,7 +321,7 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
       {
         question: "Resolusi apa yang tersedia?",
         answer:
-          "Tersedia pilihan 72 dpi (1×), 144 dpi (2×), dan 216 dpi (3×). Resolusi lebih tinggi menghasilkan gambar lebih tajam dengan ukuran berkas lebih besar.",
+          "Tersedia preset web 72 dpi (1×), standar 108 dpi (1,5×), cetak ringan 144 dpi (2×), dan cetak 216 dpi (3×). Resolusi lebih tinggi menghasilkan gambar lebih tajam dengan ukuran berkas lebih besar. Sisi terpanjang hasil tetap dibatasi 4.096 piksel.",
       },
       {
         question: "Apakah PDF saya diunggah?",
@@ -320,7 +331,12 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
       {
         question: "Apakah semua halaman langsung diunduh?",
         answer:
-          "Hasil ditampilkan per halaman, sehingga Anda bisa mengunduh hanya halaman yang dibutuhkan.",
+          "Tidak. Hasil ditampilkan per halaman agar Anda dapat mengunduh yang dibutuhkan, mengulangi halaman gagal, atau membuat satu ZIP dari seluruh hasil yang sudah terverifikasi. Ini menghindari pemblokiran unduhan massal oleh browser.",
+      },
+      {
+        question: "Bagaimana memilih halaman?",
+        answer:
+          "Klik kartu pratinjau untuk memilih halaman satu per satu. Tombol cepat memilih semua pratinjau, halaman ganjil, atau halaman genap. Input rentang menerima bentuk seperti 1-3,5 atau 8-; maksimal 30 halaman untuk satu proses.",
       },
     ],
   },

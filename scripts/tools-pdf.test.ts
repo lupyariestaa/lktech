@@ -6,7 +6,9 @@ import {
   buildPageImageName,
   clampRenderScale,
   computePageRenderSize,
+  hasExpectedPdfImageOutput,
   isPdfType,
+  pageNumbersByParity,
   parsePageRange,
   validatePdfFile,
 } from "../src/lib/tools/pdf-tool-pure.ts";
@@ -93,6 +95,23 @@ test("parsePageRange: token tidak valid & hasil kosong", () => {
   const empty = parsePageRange("99-100", 5);
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.match(empty.error, /Tidak ada halaman/);
+});
+
+test("pageNumbersByParity: ganjil/genap pada batas dokumen", () => {
+  assert.deepEqual(pageNumbersByParity(7, "odd"), [1, 3, 5, 7]);
+  assert.deepEqual(pageNumbersByParity(7, "even"), [2, 4, 6]);
+  assert.deepEqual(pageNumbersByParity(0, "odd"), []);
+  assert.deepEqual(pageNumbersByParity(Number.NaN, "even"), []);
+});
+
+test("hasExpectedPdfImageOutput: MIME dan magic harus sama", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  assert.equal(hasExpectedPdfImageOutput("png", "image/png", png), true);
+  assert.equal(hasExpectedPdfImageOutput("jpeg", "image/jpeg", jpg), true);
+  assert.equal(hasExpectedPdfImageOutput("png", "image/jpeg", png), false);
+  assert.equal(hasExpectedPdfImageOutput("jpeg", "image/jpeg", png), false);
+  assert.equal(hasExpectedPdfImageOutput("png", "image/png", new Uint8Array()), false);
 });
 
 test("buildPageImageName: padding & sanitasi", () => {

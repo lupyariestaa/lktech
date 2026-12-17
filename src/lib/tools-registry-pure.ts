@@ -159,12 +159,12 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     slug: "text-formatter",
     name: "Formatter Teks",
-    summary: "Rapikan JSON (pretty/minify) dan bersihkan spasi teks.",
+    summary: "Rapikan JSON (pretty/minify) dan bersihkan spasi, baris, atau akhir baris teks.",
     description:
-      "Validasi & format ulang JSON dengan indentasi pilihan atau jadikan satu baris, serta rapikan spasi dan baris kosong pada teks biasa. Semua diproses lokal di browser.",
+      "Validasi & format ulang JSON dengan indentasi pilihan atau jadikan satu baris—dengan pesan lokasi error aman—serta rapikan teks: spasi, baris kosong, hapus duplikat, dan akhir baris LF/CRLF. Semua diproses lokal di browser.",
     category: "produktivitas",
     status: "tersedia",
-    keywords: ["teks", "json", "format", "minify", "pretty", "rapikan", "validasi"],
+    keywords: ["teks", "json", "format", "minify", "pretty", "rapikan", "validasi", "crlf", "duplikat", "baris"],
     icon: "Braces",
     local: true,
     privacyNote:
@@ -177,17 +177,17 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     slug: "pdf-to-image",
     name: "PDF ke Gambar",
-    summary: "Render halaman PDF menjadi gambar PNG/JPG.",
+    summary: "Pilih halaman PDF, render PNG/JPG, lalu unduh satuan atau ZIP.",
     description:
-      "Pilih berkas PDF, atur format, resolusi, dan rentang halaman, lalu unduh gambar tiap halaman. PDF tidak diunggah ke server.",
+      "Pilih halaman dari pratinjau visual atau rentang, atur PNG/JPG dan resolusi, lalu render berurutan. Setiap hasil diverifikasi MIME, signature, dan dimensi sebelum unduh per halaman atau ZIP. PDF tidak diunggah ke server.",
     category: "pdf",
     status: "tersedia",
-    keywords: ["pdf", "gambar", "image", "render", "png", "jpg", "konversi", "halaman"],
+    keywords: ["pdf", "gambar", "image", "render", "png", "jpg", "konversi", "halaman", "zip", "pratinjau"],
     icon: "Images",
     local: true,
     privacyNote:
       "PDF diproses di browser Anda; tidak ada berkas yang diunggah atau disimpan di server.",
-    format: { from: "PDF", to: "PNG, JPG" },
+    format: { from: "PDF", to: "PNG, JPG + ZIP" },
     limitLabel: "Maks. 25 MB · 30 halaman",
     related: ["image-to-webp", "image-to-pdf"],
     isNew: true,

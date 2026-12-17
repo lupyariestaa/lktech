@@ -5,8 +5,10 @@ import {
   TEXT_LIMITS,
   cleanText,
   countTextStats,
+  dedupeLines,
   indentValue,
   normalizeLineEndings,
+  describeJsonError,
   sortKeysDeep,
   transformText,
 } from "../src/lib/tools/text-pure.ts";
@@ -67,6 +69,11 @@ test("cleanText: buang spasi akhir & ringkas baris kosong", () => {
   assert.equal(cleanText(""), "");
 });
 
+test("dedupeLines: mempertahankan urutan kemunculan pertama", () => {
+  assert.equal(dedupeLines("satu\r\ndua\nsatu\n\ndua\n"), "satu\ndua\n");
+  assert.equal(dedupeLines(""), "");
+});
+
 test("transformText json-pretty: indentasi & validasi", () => {
   const result = transformText('{"b":1,"a":[2,3]}', { mode: "json-pretty" });
   assert.equal(result.ok, true);
@@ -112,6 +119,34 @@ test("transformText: text-clean tidak mem-parse JSON", () => {
   if (result.ok) assert.equal(result.output, "  { a: 1 }");
 });
 
+test("describeJsonError: lokasi baris/kolom aman tanpa menggemakan isi", () => {
+  assert.equal(
+    describeJsonError('{"a":1,\n"b":}', new SyntaxError("Unexpected token '}' in JSON at position 12")),
+    "JSON tidak valid di baris 2, kolom 5. Periksa koma, kutip, atau kurung di sekitarnya.",
+  );
+  assert.equal(
+    describeJsonError("abc", new SyntaxError("Expected property name in JSON at position 1 (line 1 column 2)")),
+    "JSON tidak valid di baris 1, kolom 2. Periksa koma, kutip, atau kurung di sekitarnya.",
+  );
+  assert.equal(
+    describeJsonError("rahasia", new SyntaxError("boom")),
+    "JSON tidak valid. Periksa koma, kutip, atau kurung yang hilang.",
+  );
+  assert.doesNotMatch(
+    describeJsonError("isi-rahasia", new SyntaxError("Unexpected token 'r' at position 0")),
+    /rahasia/,
+  );
+});
+
+test("transformText: text-clean dapat dedupe dan memilih CRLF", () => {
+  const result = transformText("satu  \n\ndua\nsatu\n", {
+    mode: "text-clean",
+    removeDuplicateLines: true,
+    lineEnding: "crlf",
+  });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.output, "satu\r\n\r\ndua");
+});
 test("transformText: batas input dilaporkan jujur", () => {
   const big = "a".repeat(TEXT_LIMITS.maxInputChars + 1);
   const result = transformText(big, { mode: "text-clean" });

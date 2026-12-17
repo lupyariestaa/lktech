@@ -311,6 +311,12 @@ Tool ini sudah mendukung banyak gambar, urutan dasar, pilihan A4/Letter/fit, mar
 
 ## 4.5 PDF ke Gambar → PDF Render Studio
 
+### Status implementasi P0 (2026-12-17)
+
+Sudah tersedia: satu PDF lokal hingga 25 MB, pemilih halaman lewat **pratinjau visual** (hingga 30 halaman), klik per halaman, pilih semua pratinjau, hapus pilihan, ganjil/genap, atau rentang; format PNG/JPG, preset resolusi web/standar/cetak, render **berurutan** satu halaman sekali, nama hasil zero-padded, status/dimensi/ukuran per halaman, ulangi halaman gagal, hentikan setelah halaman aktif, unduhan per hasil, dan **ZIP lokal**. MIME, magic signature, serta dimensi tiap hasil diverifikasi sebelum URL unduhan/ZIP dibuat. Semua URL object dan kanvas dibersihkan setelah dipakai.
+
+Catatan: PDF dengan lebih dari 30 halaman perlu diproses dalam beberapa rentang; QA lintas browser dan low-memory masih terbuka.
+
 ### Tujuan
 
 Membuat proses memilih halaman dan mengelola banyak hasil PDF menjadi cepat serta rapi, tanpa memicu blokir multi-download browser.
@@ -348,6 +354,15 @@ Memperluas tool tanpa menjadi editor kode penuh. Semua mode harus memiliki parse
 | P1 | CSV | Validasi delimiter/quote, preview tabel terbatas, normalisasi line ending, dan ekspor CSV yang tidak mengubah data tanpa pemberitahuan. |
 | P1 | URL list | Trim, validasi sintaks URL, deduplikasi, normalisasi host/protokol yang opsional—tanpa pernah melakukan fetch URL. |
 | P2 | Base64 | Encode/decode teks UTF-8, statistik byte, dan batas ukuran ketat. Ini bukan alat enkripsi. |
+
+### Status implementasi P0 (2026-12-17)
+
+Sudah tersedia:
+- Modul JSON: mode pretty/minify, validasi + pesan lokasi baris/kolom yang aman tanpa menggemakan isi, indentasi 2/4/tab, urutkan kunci rekursif.
+- Modul Teks: trim spasi ujung baris, ringkas baris kosong berlebih, akhir baris LF/CRLF, hapus baris duplikat (mempertahankan kemunculan pertama), statistik masukan/hasil, ringkasan selisih karakter/baris, salin, unduh `.json`/`.txt`, dan **Pakai hasil sebagai masukan** dengan konfirmasi bila draf berbeda.
+- Batas 2 juta karakter ditampilkan dan input di atas batas ditolak jujur.
+
+Sisa: mode CSV dan URL list (P1), Base64 (P2), serta QA lintas browser.
 
 ### UX target
 
@@ -493,6 +508,7 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 - ✅ PDF Composer: rotasi 90° per gambar, Legal + orientasi, latar halaman, contain/cover, metadata judul/penulis, nomor halaman, halaman sampul, drag-and-drop reorder dengan fallback tombol, multi-select putar/hapus, 1/2/4 gambar per halaman, perkiraan kasar ukuran keluaran, dan verifikasi signature `%PDF-`.
 - Sisa PDF Composer: QA lintas browser dan uji perangkat low-memory (bukan fitur baru).
+- ✅ PDF Render Studio: pemilihan halaman visual/rentang/ganjil-genap, preset resolusi, render satu-per-satu, hasil per halaman + retry, ZIP lokal, nama zero-padded, dan verifikasi MIME/signature/dimensi.
 - Tingkatkan pengalaman susun gambar dan pilih halaman dengan komponen antrean/thumbnail yang sama.
 - Tambahkan ZIP untuk PDF ke gambar dan output validation.
 - Profilkan pdf.js/pdf-lib untuk dokumen batas atas; gunakan cleanup page/canvas secara disiplin.

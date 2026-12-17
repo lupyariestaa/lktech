@@ -107,6 +107,15 @@ async function embeddedImageSizes(
   return sizes;
 }
 
+/** Fixture PDF kecil lokal untuk verifikasi PDF Render Studio. */
+async function pdfFixtureBytes(pages: number): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  for (let index = 0; index < pages; index += 1) {
+    pdf.addPage([200 + index * 10, 100 + index * 10]);
+  }
+  return Buffer.from(await pdf.save());
+}
+
 async function loginThroughGoogleEmulator(page: Page) {
   page.on("pageerror", (error) => console.error("[auth e2e pageerror]", error));
   page.on("console", (message) => {
@@ -533,6 +542,75 @@ test("WebP ke Gambar menerapkan crop 1:1 cover dengan thumbnail antrean", async 
   await page.getByLabel("Rasio output").selectOption("original");
   await expect(page.getByText(/Pengaturan berubah/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /Unduh biru\.png/ })).toHaveCount(0);
+});
+
+test("Formatter Teks memvalidasi JSON, merapikan teks CRLF + dedupe, dan memakai hasil sebagai masukan", async ({
+  page,
+}) => {
+  await page.goto("/tools/text-formatter");
+  await expect(page.getByRole("heading", { name: "Formatter Teks" })).toBeVisible();
+
+  await page.getByLabel("Masukan").fill('{"a":1,');
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByText(/JSON tidak valid/).last()).toBeVisible();
+
+  await page.getByLabel("Masukan").fill("satu  \n\ndua\nsatu\n");
+  await page.getByLabel("Mode").selectOption("text-clean");
+  await page.getByLabel("Akhir baris").selectOption("crlf");
+  await page.getByLabel("Hapus baris duplikat").check();
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue("satu\n\ndua");
+  await expect(page.getByText("−6 karakter · −2 baris")).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("hasil.txt");
+  const bytes = await readFile((await download.path()) as string);
+  expect(bytes.toString("utf8")).toBe("satu\r\n\r\ndua");
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Pakai hasil sebagai masukan" }).click();
+  await expect(page.getByLabel("Masukan")).toHaveValue("satu\n\ndua");
+  await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue("");
+});
+
+test("PDF Render Studio memilih halaman, merender PNG, dan membuat ZIP", async ({ page }) => {
+  await page.goto("/tools/pdf-to-image");
+  await expect(page.getByRole("heading", { name: "PDF ke Gambar" })).toBeVisible();
+  const fixture = await pdfFixtureBytes(3);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "laporan.pdf",
+    mimeType: "application/pdf",
+    buffer: fixture,
+  });
+  await expect(page.getByRole("heading", { name: "Pilih halaman" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("button", { name: "Halaman genap" })).toBeVisible();
+  await page.getByRole("button", { name: "Halaman genap" }).click();
+  await expect(page.getByText("1 dari 3")).toBeVisible();
+  await page.getByRole("button", { name: "Render halaman dipilih" }).click();
+  await expect(page.getByText("1 hasil terverifikasi")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/420 × 220 px/)).toBeVisible();
+
+  const imageDownload = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh" }).click();
+  const image = await imageDownload;
+  expect(image.suggestedFilename()).toBe("laporan-hal-2.png");
+  const imageBytes = await readFile((await image.path()) as string);
+  expect(imageBytes.subarray(0, 8).toString("latin1")).toBe("\x89PNG\r\n\x1a\n");
+
+  await page.getByRole("button", { name: "Buat ZIP hasil" }).click();
+  const zipLink = page.getByRole("link", { name: "Unduh ZIP" });
+  await expect(zipLink).toBeVisible();
+  const zipDownload = page.waitForEvent("download");
+  await zipLink.click();
+  const zip = await zipDownload;
+  expect(zip.suggestedFilename()).toBe("laporan-gambar.zip");
+  const zipBytes = await readFile((await zip.path()) as string);
+  expect(zipBytes.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
+  expect(zipBytes.toString("latin1")).toContain("laporan-hal-2.png");
 });
 
 test("PDF Composer menerapkan rotasi, Legal lanskap, cover, latar, metadata, dan nomor halaman", async ({

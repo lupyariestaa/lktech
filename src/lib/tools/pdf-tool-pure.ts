@@ -18,6 +18,8 @@ export const PDF_LIMITS = {
   maxRenderScale: 3,
 } as const;
 
+export type PdfRenderFormat = "png" | "jpeg";
+
 export type PdfFileMeta = { name?: string; type?: string; size?: number };
 export type PdfValidation = { ok: true } | { ok: false; reason: string };
 
@@ -137,6 +139,51 @@ export function parsePageRange(input: string, totalPages: number): PageRangeResu
     return { ok: false, error: "Tidak ada halaman yang dipilih pada rentang ini." };
   }
   return { ok: true, pages };
+}
+
+/** Nomor halaman ganjil/genap yang valid untuk sebuah dokumen. */
+export function pageNumbersByParity(
+  totalPages: number,
+  parity: "odd" | "even",
+): number[] {
+  const total = Math.max(0, Math.floor(Number.isFinite(totalPages) ? totalPages : 0));
+  const first = parity === "odd" ? 1 : 2;
+  const pages: number[] = [];
+  for (let page = first; page <= total; page += 2) pages.push(page);
+  return pages;
+}
+
+/**
+ * Periksa MIME dan magic signature keluaran PNG/JPEG sebelum URL unduhan atau
+ * ZIP dibuat. Dimensi diperiksa pemanggil dari header gambar karena ukuran
+ * target bergantung pada viewport PDF yang baru dirender.
+ */
+export function hasExpectedPdfImageOutput(
+  format: PdfRenderFormat,
+  mime: string,
+  bytes: Uint8Array,
+): boolean {
+  if (format === "png") {
+    return (
+      mime === "image/png" &&
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  return (
+    mime === "image/jpeg" &&
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  );
 }
 
 /** Nama berkas gambar hasil: `<nama>-hal-01.png` (nol di depan sesuai total). */
