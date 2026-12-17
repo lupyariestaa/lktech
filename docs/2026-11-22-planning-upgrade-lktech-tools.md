@@ -355,14 +355,16 @@ Memperluas tool tanpa menjadi editor kode penuh. Semua mode harus memiliki parse
 | P1 | URL list | Trim, validasi sintaks URL, deduplikasi, normalisasi host/protokol yang opsional—tanpa pernah melakukan fetch URL. |
 | P2 | Base64 | Encode/decode teks UTF-8, statistik byte, dan batas ukuran ketat. Ini bukan alat enkripsi. |
 
-### Status implementasi P0 (2026-12-17)
+### Status implementasi (2026-12-17)
 
 Sudah tersedia:
-- Modul JSON: mode pretty/minify, validasi + pesan lokasi baris/kolom yang aman tanpa menggemakan isi, indentasi 2/4/tab, urutkan kunci rekursif.
-- Modul Teks: trim spasi ujung baris, ringkas baris kosong berlebih, akhir baris LF/CRLF, hapus baris duplikat (mempertahankan kemunculan pertama), statistik masukan/hasil, ringkasan selisih karakter/baris, salin, unduh `.json`/`.txt`, dan **Pakai hasil sebagai masukan** dengan konfirmasi bila draf berbeda.
+- Modul JSON (P0): mode pretty/minify, validasi + pesan lokasi baris/kolom yang aman tanpa menggemakan isi, indentasi 2/4/tab, urutkan kunci rekursif.
+- Modul Teks (P0): trim spasi ujung baris, ringkas baris kosong berlebih, akhir baris LF/CRLF, hapus baris duplikat (mempertahankan kemunculan pertama), statistik masukan/hasil, ringkasan selisih karakter/baris, salin, unduh `.json`/`.txt`, dan **Pakai hasil sebagai masukan** dengan konfirmasi bila draf berbeda.
+- Modul CSV (P1): parser ketat (delimiter otomatis/koma/titik koma/tab, kutip ganda, baris baru dalam kutip), pesan error baris, isi sel tidak diubah, serialisasi ulang dengan gaya kutip kanonik + LF/CRLF, pratinjau tabel dibatasi 20 baris × 10 kolom, ekspor `text/csv` (`.csv`).
+- Modul daftar URL (P1): trim, abaikan baris kosong, validasi sintaks http/https dengan nomor baris, deduplikasi dengan urutan dipertahankan, normalisasi host/protokol opsional, tanpa fetch; ekspor `.txt`.
 - Batas 2 juta karakter ditampilkan dan input di atas batas ditolak jujur.
 
-Sisa: mode CSV dan URL list (P1), Base64 (P2), serta QA lintas browser.
+Sisa: mode Base64 (P2), serta QA lintas browser.
 
 ### UX target
 

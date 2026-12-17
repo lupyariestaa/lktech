@@ -198,19 +198,20 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "text-formatter",
     title: "Formatter JSON & Teks Online yang Berjalan Lokal",
     intro:
-      "Formatter Teks merapikan JSON dengan indentasi pilihan, memadatkannya menjadi satu baris, atau membersihkan spasi dan baris kosong pada teks biasa—termasuk pilihan akhir baris LF/CRLF, hapus baris duplikat, ringkasan perubahan, dan pakai hasil sebagai masukan. Isi teks tidak dikirim ke server.",
+      "Formatter Teks merapikan JSON dengan indentasi pilihan, memadatkannya menjadi satu baris, membersihkan teks biasa—termasuk akhir baris LF/CRLF, hapus baris duplikat, dan pakai hasil sebagai masukan—serta memvalidasi CSV (dengan pratinjau tabel terbatas) dan daftar URL tanpa pernah melakukan fetch. Isi teks tidak dikirim ke server.",
     steps: [
-      "Tempel teks atau JSON ke area input.",
-      "Pilih mode: rapikan JSON, minify JSON, atau bersihkan teks.",
-      "Untuk teks: pilih akhir baris LF/CRLF dan opsi hapus baris duplikat. Untuk JSON: pilih indentasi dan urutkan kunci bila perlu.",
-      "Jalankan pemrosesan, tinjau ringkasan perubahan, lalu salin, unduh, atau pakai hasil sebagai masukan.",
+      "Tempel teks, JSON, CSV, atau daftar URL (satu per baris) ke area input.",
+      "Pilih mode: JSON (rapikan/minify), teks, CSV, atau daftar URL.",
+      "Atur opsi khusus mode: indentasi/urutkan kunci untuk JSON; akhir baris dan hapus duplikat untuk teks; delimiter dan akhir baris untuk CSV; normalisasi URL untuk daftar URL.",
+      "Jalankan pemrosesan, tinjau hasil/pratinjau, lalu salin, unduh, atau pakai hasil sebagai masukan.",
     ],
     useCases: [
       "Membaca respons API JSON yang masih satu baris.",
       "Merapikan konfigurasi JSON sebelum disimpan ke repositori.",
       "Membersihkan teks hasil salin-tempel dari spasi berlebih dan baris duplikat.",
-      "Menyiapkan file teks berakhiran CRLF untuk sistem Windows.",
-      "Membuat versi minify JSON untuk kebutuhan transfer data.",
+      "Menyiapkan file teks atau CSV berakhiran CRLF untuk sistem Windows.",
+      "Memeriksa dan menormalkan CSV hasil ekspor sebelum diimpor ke aplikasi lain.",
+      "Membersihkan daftar tautan dari spasi, duplikat, dan format host/protokol yang tidak konsisten.",
     ],
     faq: [
       {
@@ -242,6 +243,16 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
         question: "Bisakah mengubah JSON menjadi satu baris?",
         answer:
           "Bisa. Gunakan mode minify untuk menghasilkan JSON tanpa indentasi dan baris baru.",
+      },
+      {
+        question: "Bagaimana mode CSV bekerja?",
+        answer:
+          "Parser memvalidasi delimiter (otomatis, koma, titik koma, atau tab) dan kutip ganda sesuai CSV. Isi sel tidak diubah; hanya gaya kutip, BOM di awal, dan akhir baris LF/CRLF yang dinormalisasi. Pratinjau tabel dibatasi 20 baris × 10 kolom, sedangkan berkas unduhan memuat seluruh data.",
+      },
+      {
+        question: "Apakah daftar URL di-fetch atau dicek ke internet?",
+        answer:
+          "Tidak. Mode daftar URL hanya memeriksa sintaks http/https secara lokal, membuang baris kosong, menghapus duplikat, dan opsional menormalkan host/protokol. Tidak ada permintaan jaringan yang dibuat.",
       },
     ],
   },

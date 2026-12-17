@@ -2,15 +2,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 // @ts-expect-error Node strip-types runner needs explicit extension.
 import {
+  CSV_PREVIEW_LIMITS,
   TEXT_LIMITS,
   cleanText,
   countTextStats,
   dedupeLines,
+  detectCsvDelimiter,
+  describeJsonError,
+  escapeCsvCell,
+  formatCsv,
   indentValue,
   normalizeLineEndings,
-  describeJsonError,
+  parseCsv,
   sortKeysDeep,
   transformText,
+  transformUrlList,
 } from "../src/lib/tools/text-pure.ts";
 
 /**
@@ -32,7 +38,7 @@ test("countTextStats: kosong, kata, baris, byte UTF-8", () => {
     lines: 3,
     bytes: 6,
   });
-  const accented = countTextStats("é");
+  const accented = countTextStats("Ã©");
   assert.equal(accented.chars, 1);
   assert.equal(accented.bytes, 2);
 });
@@ -152,4 +158,140 @@ test("transformText: batas input dilaporkan jujur", () => {
   const result = transformText(big, { mode: "text-clean" });
   assert.equal(result.ok, false);
   if (!result.ok) assert.match(result.error, /terlalu besar/);
+});
+
+test("detectCsvDelimiter: koma, titik koma, tab, dan kutip diabaikan", () => {
+  assert.equal(detectCsvDelimiter('a,b,c\n1,2,3'), ",");
+  assert.equal(detectCsvDelimiter("a;b;c\n1;2;3"), ";");
+  assert.equal(detectCsvDelimiter("a\tb\tc\n1\t2\t3"), "\t");
+  assert.equal(detectCsvDelimiter('"a,b";c;d\n1;2;3'), ";");
+  assert.equal(detectCsvDelimiter("tanpa-delimiter"), ",");
+});
+
+test("parseCsv: kutip ganda, baris baru dalam sel, CRLF, dan BOM", () => {
+  const parsed = parseCsv('\uFEFFnama,kota\r\n"Budi, S","Bandung"\r\n"Baris\nbaru","Kutip ""x"""\r\n');
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.deepEqual(parsed.rows, [
+    ["nama", "kota"],
+    ["Budi, S", "Bandung"],
+    ["Baris\nbaru", 'Kutip "x"'],
+  ]);
+  assert.equal(parsed.rowCount, 3);
+  assert.equal(parsed.columnCount, 2);
+
+  const semicolon = parseCsv("a;b;c\n1;2;", ";");
+  assert.equal(semicolon.ok, true);
+  if (semicolon.ok) assert.deepEqual(semicolon.rows, [["a", "b", "c"], ["1", "2", ""]]);
+});
+
+test("parseCsv: menolak kutip tidak ditutup, kutip liar, dan karakter setelah kutip", () => {
+  const unclosed = parseCsv('a,b\n"belum selesai,c', ",");
+  assert.equal(unclosed.ok, false);
+  if (!unclosed.ok) assert.match(unclosed.error, /baris 2.*tidak ditutup/);
+
+  const stray = parseCsv('a,b\nc"d,e', ",");
+  assert.equal(stray.ok, false);
+  if (!stray.ok) assert.match(stray.error, /baris 2.*kutip di tengah sel/);
+
+  const trailing = parseCsv('"a"x,b', ",");
+  assert.equal(trailing.ok, false);
+  if (!trailing.ok) assert.match(trailing.error, /baris 1.*setelah kutip penutup/);
+});
+
+test("escapeCsvCell & formatCsv: mengutip hanya saat perlu", () => {
+  assert.equal(escapeCsvCell("biasa", ","), "biasa");
+  assert.equal(escapeCsvCell("ada,koma", ","), '"ada,koma"');
+  assert.equal(escapeCsvCell('kutip"x', ","), '"kutip""x"');
+  assert.equal(escapeCsvCell(" spasi ", ","), '" spasi "');
+  assert.equal(escapeCsvCell("baris\nbaru", ","), '"baris\nbaru"');
+  assert.equal(escapeCsvCell("ada;koma", ";"), '"ada;koma"');
+  assert.equal(
+    formatCsv([["a", "b;c"], ['"x"', "1"]], ";", "crlf"),
+    'a;"b;c"\r\n"""x""";1',
+  );
+});
+
+test("transformText csv-clean: delimiter otomatis, meta, dan batas pratinjau", () => {
+  const result = transformText('nama;kota\r\n"Budi; S";Bandung\r\n', {
+    mode: "csv-clean",
+    lineEnding: "crlf",
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.output, 'nama;kota\r\n"Budi; S";Bandung');
+  assert.equal(result.meta?.kind, "csv");
+  if (result.meta?.kind === "csv") {
+    assert.equal(result.meta.delimiter, ";");
+    assert.equal(result.meta.rowCount, 2);
+    assert.equal(result.meta.columnCount, 2);
+    assert.equal(result.meta.previewRows.length, 2);
+    assert.equal(result.meta.truncatedRows, false);
+  }
+
+  const header = Array.from({ length: 25 }, (_, i) => `k${i}`).join(",");
+  const row = Array.from({ length: 25 }, (_, i) => `v${i}`).join(",");
+  const big = transformText(`${header}\n${row}`, { mode: "csv-clean" });
+  assert.equal(big.ok, true);
+  if (big.ok && big.meta?.kind === "csv") {
+    assert.equal(big.meta.rowCount, 2);
+    assert.equal(big.meta.columnCount, 25);
+    assert.equal(big.meta.previewRows[0].length, CSV_PREVIEW_LIMITS.maxColumns);
+    assert.equal(big.meta.truncatedColumns, true);
+  }
+
+  const invalid = transformText('a,b\n"x,y', { mode: "csv-clean" });
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.match(invalid.error, /CSV tidak valid/);
+});
+
+test("transformText csv-clean: baris panjang dipotong di pratinjau", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => `r${i},x`).join("\n");
+  const result = transformText(rows, { mode: "csv-clean" });
+  assert.equal(result.ok, true);
+  if (result.ok && result.meta?.kind === "csv") {
+    assert.equal(result.meta.rowCount, 25);
+    assert.equal(result.meta.previewRows.length, CSV_PREVIEW_LIMITS.maxRows);
+    assert.equal(result.meta.truncatedRows, true);
+  }
+});
+
+test("transformUrlList: trim, validasi, dedupe, dan normalisasi opsional", () => {
+  const raw = " https://Example.com/a \nhttps://example.com/a\n\nhttps://example.com/b \n";
+  const plain = transformText(raw, { mode: "url-clean" });
+  assert.equal(plain.ok, true);
+  if (plain.ok) {
+    assert.equal(plain.output, "https://Example.com/a\nhttps://example.com/a\nhttps://example.com/b");
+    assert.equal(plain.meta?.kind, "url");
+    if (plain.meta?.kind === "url") {
+      assert.deepEqual({ total: plain.meta.total, unique: plain.meta.unique, duplicates: plain.meta.duplicates }, { total: 3, unique: 3, duplicates: 0 });
+    }
+  }
+
+  const normalized = transformText(
+    " https://Example.com:443/a \nhttps://example.com/a\nhttp://Example.com:80\n",
+    { mode: "url-clean", urlNormalize: true, lineEnding: "crlf" },
+  );
+  assert.equal(normalized.ok, true);
+  if (normalized.ok) {
+    assert.equal(normalized.output, "https://example.com/a\r\nhttp://example.com/");
+    if (normalized.meta?.kind === "url") assert.equal(normalized.meta.duplicates, 1);
+  }
+
+  const invalid = transformText(
+    "https://ok.test\nbukan url\n\nftp://contoh.test/file\n",
+    { mode: "url-clean" },
+  );
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) {
+    assert.match(invalid.error, /baris 2, 4/);
+    assert.match(invalid.error, /http:\/\/ atau https:\/\//);
+    assert.doesNotMatch(invalid.error, /bukan url/);
+  }
+
+  const scheme = transformUrlList("https://ok.test\n", { normalize: false });
+  assert.equal(scheme.ok, true);
+  const empty = transformText("  \n \n", { mode: "url-clean" });
+  assert.equal(empty.ok, false);
+  if (!empty.ok) assert.match(empty.error, /Tidak ada URL/);
 });

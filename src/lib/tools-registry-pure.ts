@@ -159,17 +159,17 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     slug: "text-formatter",
     name: "Formatter Teks",
-    summary: "Rapikan JSON (pretty/minify) dan bersihkan spasi, baris, atau akhir baris teks.",
+    summary: "Rapikan JSON, teks, CSV, dan daftar URL secara lokal.",
     description:
-      "Validasi & format ulang JSON dengan indentasi pilihan atau jadikan satu baris—dengan pesan lokasi error aman—serta rapikan teks: spasi, baris kosong, hapus duplikat, dan akhir baris LF/CRLF. Semua diproses lokal di browser.",
+      "Validasi & format JSON, rapikan teks (spasi, duplikat, LF/CRLF), validasi/normalisasi CSV dengan pratinjau tabel terbatas, serta bersihkan dan deduplikasi daftar URL tanpa fetch. Semua diproses lokal di browser.",
     category: "produktivitas",
     status: "tersedia",
-    keywords: ["teks", "json", "format", "minify", "pretty", "rapikan", "validasi", "crlf", "duplikat", "baris"],
+    keywords: ["teks", "json", "csv", "url", "format", "minify", "pretty", "rapikan", "validasi", "crlf", "duplikat"],
     icon: "Braces",
     local: true,
     privacyNote:
       "Teks diproses di browser Anda; tidak ada isi yang dikirim atau disimpan di server.",
-    format: { from: "JSON / teks", to: "JSON rapi / teks bersih" },
+    format: { from: "JSON / teks / CSV / URL", to: "JSON rapi / teks / CSV / URL bersih" },
     limitLabel: "Maks. 2 juta karakter",
     related: ["color-picker"],
     isNew: true,

@@ -12,8 +12,21 @@ export const TEXT_LIMITS = {
 } as const;
 
 export type JsonIndent = 2 | 4 | "tab";
-export type TextMode = "json-pretty" | "json-minify" | "text-clean";
+export type TextMode =
+  | "json-pretty"
+  | "json-minify"
+  | "text-clean"
+  | "csv-clean"
+  | "url-clean";
 export type LineEnding = "lf" | "crlf";
+export type CsvDelimiter = "," | ";" | "\t";
+export type CsvDelimiterOption = CsvDelimiter | "auto";
+export type CsvRow = string[];
+
+export const CSV_PREVIEW_LIMITS = {
+  maxRows: 20,
+  maxColumns: 10,
+} as const;
 
 export type TextStats = {
   chars: number;
@@ -22,16 +35,37 @@ export type TextStats = {
   bytes: number;
 };
 
+export type CsvMeta = {
+  kind: "csv";
+  delimiter: CsvDelimiter;
+  rowCount: number;
+  columnCount: number;
+  previewRows: CsvRow[];
+  truncatedRows: boolean;
+  truncatedColumns: boolean;
+};
+
+export type UrlMeta = {
+  kind: "url";
+  total: number;
+  unique: number;
+  duplicates: number;
+};
+
+export type TransformMeta = CsvMeta | UrlMeta;
+
 export type TransformOptions = {
   mode: TextMode;
   indent?: JsonIndent;
   sortKeys?: boolean;
   lineEnding?: LineEnding;
   removeDuplicateLines?: boolean;
+  csvDelimiter?: CsvDelimiterOption;
+  urlNormalize?: boolean;
 };
 
 export type TransformResult =
-  | { ok: true; output: string; stats: TextStats }
+  | { ok: true; output: string; stats: TextStats; meta?: TransformMeta }
   | { ok: false; error: string; stats: TextStats };
 
 /** Statistik teks: jumlah karakter (code point), kata, baris, dan byte UTF-8. */
@@ -141,10 +175,278 @@ export function describeJsonError(input: string, error: unknown): string {
 }
 
 /**
+ * Deteksi delimiter CSV dari record pertama di luar kutip. Fallback koma.
+ */
+export function detectCsvDelimiter(text: string): CsvDelimiter {
+  const value = (text ?? "").replace(/^\uFEFF/, "");
+  const counts: Record<CsvDelimiter, number> = { ",": 0, ";": 0, "\t": 0 };
+  let inQuotes = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index];
+    if (inQuotes) {
+      if (char === '"') {
+        if (value[index + 1] === '"') index += 1;
+        else inQuotes = false;
+      }
+      continue;
+    }
+    if (char === '"') {
+      inQuotes = true;
+      continue;
+    }
+    if (char === "\n" || char === "\r") break;
+    if (char === "," || char === ";" || char === "\t") counts[char] += 1;
+  }
+  if (counts[","] > 0 && counts[","] >= counts[";"] && counts[","] >= counts["\t"]) {
+    return ",";
+  }
+  if (counts[";"] > 0 && counts[";"] >= counts["\t"]) return ";";
+  if (counts["\t"] > 0) return "\t";
+  return ",";
+}
+
+export type CsvParseResult =
+  | { ok: true; rows: CsvRow[]; rowCount: number; columnCount: number }
+  | { ok: false; error: string };
+
+/**
+ * Parser CSV ketat: delimiter dan kutip divalidasi, kutip ganda di dalam sel
+ * di-unescape, baris baru di dalam kutip dipertahankan. Isi sel tidak diubah.
+ */
+export function parseCsv(text: string, delimiter: CsvDelimiter = ","): CsvParseResult {
+  const source = (text ?? "").replace(/^\uFEFF/, "");
+  if (source.length === 0) {
+    return { ok: true, rows: [], rowCount: 0, columnCount: 0 };
+  }
+  if (delimiter !== "," && delimiter !== ";" && delimiter !== "\t") {
+    return { ok: false, error: "Delimiter CSV tidak didukung." };
+  }
+
+  const rows: CsvRow[] = [];
+  let row: CsvRow = [];
+  let field = "";
+  let inQuotes = false;
+  let quoteClosed = false;
+  let quoteStartLine = 1;
+  let line = 1;
+  let endedWithNewline = false;
+  let index = 0;
+
+  const pushField = () => {
+    row.push(field);
+    field = "";
+    quoteClosed = false;
+  };
+  const pushRow = () => {
+    pushField();
+    rows.push(row);
+    row = [];
+  };
+  const consumeNewline = (char: string) => {
+    if (char === "\r" && source[index + 1] === "\n") index += 2;
+    else index += 1;
+  };
+
+  while (index < source.length) {
+    const char = source[index];
+
+    if (inQuotes) {
+      if (char === '"') {
+        if (source[index + 1] === '"') {
+          field += '"';
+          index += 2;
+          continue;
+        }
+        inQuotes = false;
+        quoteClosed = true;
+        index += 1;
+        continue;
+      }
+      if (char === "\r" || char === "\n") {
+        const next = char === "\r" && source[index + 1] === "\n" ? "\r\n" : char;
+        field += next;
+        index += next.length;
+        line += 1;
+        continue;
+      }
+      field += char;
+      index += 1;
+      continue;
+    }
+
+    if (quoteClosed) {
+      if (char === delimiter) {
+        pushField();
+        endedWithNewline = false;
+        index += 1;
+        continue;
+      }
+      if (char === "\r" || char === "\n") {
+        consumeNewline(char);
+        pushRow();
+        line += 1;
+        endedWithNewline = true;
+        continue;
+      }
+      return {
+        ok: false,
+        error: `CSV tidak valid di baris ${line}: karakter setelah kutip penutup tidak diizinkan.`,
+      };
+    }
+
+    if (char === '"') {
+      if (field.length === 0) {
+        inQuotes = true;
+        quoteStartLine = line;
+        index += 1;
+        continue;
+      }
+      return {
+        ok: false,
+        error: `CSV tidak valid di baris ${line}: kutip di tengah sel harus diawali kutip pembuka.`,
+      };
+    }
+    if (char === delimiter) {
+      pushField();
+      endedWithNewline = false;
+      index += 1;
+      continue;
+    }
+    if (char === "\r" || char === "\n") {
+      consumeNewline(char);
+      pushRow();
+      line += 1;
+      endedWithNewline = true;
+      continue;
+    }
+    field += char;
+    endedWithNewline = false;
+    index += 1;
+  }
+
+  if (inQuotes) {
+    return {
+      ok: false,
+      error: `CSV tidak valid: kutip yang dimulai di baris ${quoteStartLine} tidak ditutup.`,
+    };
+  }
+  if (!endedWithNewline) pushRow();
+
+  const rowCount = rows.length;
+  const columnCount = rows.reduce(
+    (max, current) => Math.max(max, current.length),
+    0,
+  );
+  return { ok: true, rows, rowCount, columnCount };
+}
+
+/** Kutip satu sel CSV hanya bila diperlukan agar isinya tidak berubah. */
+export function escapeCsvCell(cell: string, delimiter: CsvDelimiter = ","): string {
+  const value = cell ?? "";
+  const needsQuote =
+    value.includes(delimiter) ||
+    value.includes('"') ||
+    value.includes("\r") ||
+    value.includes("\n") ||
+    /^\s|\s$/.test(value);
+  if (!needsQuote) return value;
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+/** Serialisasi baris CSV dengan gaya kutip kanonik dan akhir baris pilihan. */
+export function formatCsv(
+  rows: CsvRow[],
+  delimiter: CsvDelimiter = ",",
+  lineEnding: LineEnding = "lf",
+): string {
+  const eol = lineEnding === "crlf" ? "\r\n" : "\n";
+  return rows
+    .map((row) => row.map((cell) => escapeCsvCell(cell, delimiter)).join(delimiter))
+    .join(eol);
+}
+
+const URL_LIST_MAX_ERRORS = 5;
+
+/**
+ * Rapikan daftar URL: trim, abaikan baris kosong, validasi http/https,
+ * deduplikasi, dan normalisasi host/protokol opsional. Tidak pernah fetch.
+ */
+export function transformUrlList(
+  input: string,
+  options: { normalize?: boolean; lineEnding?: LineEnding } = {},
+):
+  | { ok: true; output: string; stats: TextStats; meta: UrlMeta }
+  | { ok: false; error: string; stats: TextStats } {
+  const value = input ?? "";
+  const inputStats = countTextStats(value);
+  const lines = normalizeLineEndings(value, "lf").split("\n");
+  const invalidLines: number[] = [];
+  const candidates: string[] = [];
+
+  lines.forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    try {
+      const parsed = new URL(line);
+      if (
+        (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+        parsed.hostname.length === 0
+      ) {
+        invalidLines.push(index + 1);
+        return;
+      }
+      candidates.push(options.normalize ? parsed.href : line);
+    } catch {
+      invalidLines.push(index + 1);
+    }
+  });
+
+  if (invalidLines.length > 0) {
+    const listed = invalidLines.slice(0, URL_LIST_MAX_ERRORS).join(", ");
+    const rest = invalidLines.length - URL_LIST_MAX_ERRORS;
+    const suffix = rest > 0 ? `, dan ${rest} baris lain` : "";
+    return {
+      ok: false,
+      error: `URL tidak valid di baris ${listed}${suffix}. Gunakan alamat http:// atau https:// lengkap.`,
+      stats: inputStats,
+    };
+  }
+  if (candidates.length === 0) {
+    return { ok: false, error: "Tidak ada URL untuk diproses.", stats: inputStats };
+  }
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  let duplicates = 0;
+  for (const candidate of candidates) {
+    if (seen.has(candidate)) {
+      duplicates += 1;
+      continue;
+    }
+    seen.add(candidate);
+    unique.push(candidate);
+  }
+  const output = unique.join(options.lineEnding === "crlf" ? "\r\n" : "\n");
+  return {
+    ok: true,
+    output,
+    stats: countTextStats(output),
+    meta: {
+      kind: "url",
+      total: candidates.length,
+      unique: unique.length,
+      duplicates,
+    },
+  };
+}
+
+/**
  * Transformasi teks sesuai mode.
  * - `json-pretty`: validasi JSON lalu cetak rapi.
  * - `json-minify`: validasi JSON lalu cetak satu baris.
  * - `text-clean`: rapikan spasi/baris tanpa parsing.
+ * - `csv-clean`: parse/validasi CSV lalu serialisasi ulang; isi sel tetap.
+ * - `url-clean`: validasi, deduplikasi, dan normalisasi daftar URL lokal.
  */
 export function transformText(
   input: string,
@@ -166,6 +468,49 @@ export function transformText(
     if (options.removeDuplicateLines) output = dedupeLines(output);
     output = normalizeLineEndings(output, options.lineEnding ?? "lf");
     return { ok: true, output, stats: countTextStats(output) };
+  }
+
+  if (options.mode === "csv-clean") {
+    const delimiter =
+      !options.csvDelimiter || options.csvDelimiter === "auto"
+        ? detectCsvDelimiter(value)
+        : options.csvDelimiter;
+    const parsed = parseCsv(value, delimiter);
+    if (!parsed.ok) {
+      return { ok: false, error: parsed.error, stats: inputStats };
+    }
+    const output = formatCsv(parsed.rows, delimiter, options.lineEnding ?? "lf");
+    const previewRows = parsed.rows
+      .slice(0, CSV_PREVIEW_LIMITS.maxRows)
+      .map((row) => row.slice(0, CSV_PREVIEW_LIMITS.maxColumns));
+    return {
+      ok: true,
+      output,
+      stats: countTextStats(output),
+      meta: {
+        kind: "csv",
+        delimiter,
+        rowCount: parsed.rowCount,
+        columnCount: parsed.columnCount,
+        previewRows,
+        truncatedRows: parsed.rowCount > CSV_PREVIEW_LIMITS.maxRows,
+        truncatedColumns: parsed.columnCount > CSV_PREVIEW_LIMITS.maxColumns,
+      },
+    };
+  }
+
+  if (options.mode === "url-clean") {
+    const result = transformUrlList(value, {
+      normalize: options.urlNormalize,
+      lineEnding: options.lineEnding,
+    });
+    if (!result.ok) return result;
+    return {
+      ok: true,
+      output: result.output,
+      stats: result.stats,
+      meta: result.meta,
+    };
   }
 
   let parsed: unknown;

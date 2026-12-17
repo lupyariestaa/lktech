@@ -4,20 +4,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDownToLine, Check, Copy, Download, Eraser, Sparkles, Wand2 } from "lucide-react";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import {
+  CSV_PREVIEW_LIMITS,
   TEXT_LIMITS,
   countTextStats,
   transformText,
+  type CsvDelimiterOption,
   type JsonIndent,
   type LineEnding,
   type TextMode,
   type TextStats,
+  type TransformMeta,
 } from "@/lib/tools/text-pure";
 import { cn } from "@/lib/utils";
 
-const MODE_OPTIONS: Array<{ value: TextMode; label: string }> = [
-  { value: "json-pretty", label: "Rapikan JSON" },
-  { value: "json-minify", label: "Minify JSON" },
-  { value: "text-clean", label: "Rapikan teks" },
+const MODE_OPTIONS: Array<{ value: TextMode; label: string; group: "JSON" | "Teks & data" }> = [
+  { value: "json-pretty", label: "Rapikan JSON", group: "JSON" },
+  { value: "json-minify", label: "Minify JSON", group: "JSON" },
+  { value: "text-clean", label: "Rapikan teks", group: "Teks & data" },
+  { value: "csv-clean", label: "Rapikan CSV", group: "Teks & data" },
+  { value: "url-clean", label: "Rapikan daftar URL", group: "Teks & data" },
 ];
 
 const INDENT_OPTIONS: Array<{ value: JsonIndent; label: string }> = [
@@ -26,7 +31,29 @@ const INDENT_OPTIONS: Array<{ value: JsonIndent; label: string }> = [
   { value: "tab", label: "Tab" },
 ];
 
-const SAMPLE = `{"nama":"LKTech","layanan":["website","mobile"],"aktif":true,"harga":{"mulai":1500000,"mata":"IDR"}}`;
+const CSV_DELIMITER_OPTIONS: Array<{ value: CsvDelimiterOption; label: string }> = [
+  { value: "auto", label: "Deteksi otomatis" },
+  { value: ",", label: "Koma (,)" },
+  { value: ";", label: "Titik koma (;)" },
+  { value: "\t", label: "Tab" },
+];
+
+const SAMPLES: Record<TextMode, string> = {
+  "json-pretty":
+    '{"nama":"LKTech","layanan":["website","mobile"],"aktif":true,"harga":{"mulai":1500000,"mata":"IDR"}}',
+  "json-minify":
+    '{"nama":"LKTech","layanan":["website","mobile"],"aktif":true,"harga":{"mulai":1500000,"mata":"IDR"}}',
+  "text-clean": "halo dunia  \n\n\n\n  lktech  \n",
+  "csv-clean": 'nama,kota,nilai\r\n"Budi, S","Bandung",90\r\nSiti,"Jakarta",85\r\n',
+  "url-clean": " https://Example.com:443/a \nhttps://example.com/a\nhttp://contoh.test/path \n",
+};
+
+/** Label delimiter CSV yang ramah dibaca. */
+function delimiterLabel(delimiter: "," | ";" | "\t"): string {
+  if (delimiter === ",") return "koma";
+  if (delimiter === ";") return "titik koma";
+  return "tab";
+}
 
 /** Ringkas selisih statistik dengan tanda yang jelas. */
 function formatDelta(delta: number, unit: string): string {
@@ -34,7 +61,7 @@ function formatDelta(delta: number, unit: string): string {
   return `${delta > 0 ? "+" : "−"}${Math.abs(delta).toLocaleString("id-ID")} ${unit}`;
 }
 
-/** Tool Formatter Teks — rapikan JSON/teks. Diproses di browser. */
+/** Tool Formatter Teks — rapikan JSON/teks/CSV/URL. Diproses di browser. */
 export function TextFormatterTool() {
   const [input, setInput] = useState("");
   const [mode, setMode] = useState<TextMode>("json-pretty");
@@ -42,8 +69,11 @@ export function TextFormatterTool() {
   const [sortKeys, setSortKeys] = useState(false);
   const [lineEnding, setLineEnding] = useState<LineEnding>("lf");
   const [dedupe, setDedupe] = useState(false);
+  const [csvDelimiter, setCsvDelimiter] = useState<CsvDelimiterOption>("auto");
+  const [urlNormalize, setUrlNormalize] = useState(false);
   const [output, setOutput] = useState<string | null>(null);
   const [outputStats, setOutputStats] = useState<TextStats | null>(null);
+  const [resultMeta, setResultMeta] = useState<TransformMeta | null>(null);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -57,7 +87,10 @@ export function TextFormatterTool() {
   );
 
   const inputStats = useMemo(() => countTextStats(input), [input]);
-  const isJson = mode !== "text-clean";
+  const isJson = mode === "json-pretty" || mode === "json-minify";
+  const isText = mode === "text-clean";
+  const isCsv = mode === "csv-clean";
+  const isUrl = mode === "url-clean";
   const overLimit = inputStats.chars > TEXT_LIMITS.maxInputChars;
 
   const clearResult = () => {
@@ -67,6 +100,7 @@ export function TextFormatterTool() {
     }
     setOutput(null);
     setOutputStats(null);
+    setResultMeta(null);
     setResultUrl(null);
     setError(null);
   };
@@ -77,7 +111,9 @@ export function TextFormatterTool() {
       indent,
       sortKeys: isJson && sortKeys,
       lineEnding,
-      removeDuplicateLines: !isJson && dedupe,
+      removeDuplicateLines: isText && dedupe,
+      csvDelimiter: isCsv ? csvDelimiter : undefined,
+      urlNormalize: isUrl && urlNormalize,
     });
     clearResult();
     if (!result.ok) {
@@ -86,9 +122,13 @@ export function TextFormatterTool() {
     }
     setOutput(result.output);
     setOutputStats(result.stats);
-    const blob = new Blob([result.output], {
-      type: isJson ? "application/json" : "text/plain",
-    });
+    setResultMeta(result.meta ?? null);
+    const mimeType = isJson
+      ? "application/json"
+      : isCsv
+        ? "text/csv"
+        : "text/plain";
+    const blob = new Blob([result.output], { type: mimeType });
     const url = URL.createObjectURL(blob);
     urlRef.current = url;
     setResultUrl(url);
@@ -105,7 +145,7 @@ export function TextFormatterTool() {
     }
   };
 
-  const downloadName = isJson ? "hasil.json" : "hasil.txt";
+  const downloadName = isJson ? "hasil.json" : isCsv ? "hasil.csv" : "hasil.txt";
   const changeSummary = useMemo(() => {
     if (!outputStats) return null;
     return {
@@ -128,6 +168,12 @@ export function TextFormatterTool() {
     clearResult();
   };
 
+  const inputPlaceholder = isCsv
+    ? "Tempel CSV di sini…"
+    : isUrl
+      ? "Tempel satu URL http/https per baris…"
+      : "Tempel JSON atau teks di sini…";
+
   return (
     <div className="flex flex-col gap-6">
       {/* Kontrol */}
@@ -142,103 +188,132 @@ export function TextFormatterTool() {
             }}
             className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
           >
-            {MODE_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
+            {(["JSON", "Teks & data"] as const).map((group) => (
+              <optgroup key={group} label={group}>
+                {MODE_OPTIONS.filter((option) => option.group === group).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
 
-        <label
-          className={cn(
-            "flex flex-col gap-1.5",
-            (mode !== "json-pretty") && "opacity-50",
-          )}
-        >
-          <span className="text-xs font-semibold text-secondary">Indentasi</span>
-          <select
-            value={String(indent)}
-            disabled={mode !== "json-pretty"}
-            onChange={(e) => {
-              setIndent(e.target.value === "tab" ? "tab" : (Number(e.target.value) as 2 | 4));
-              clearResult();
-            }}
-            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
-          >
-            {INDENT_OPTIONS.map((o) => (
-              <option key={String(o.value)} value={String(o.value)}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {mode === "json-pretty" && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-secondary">Indentasi</span>
+            <select
+              value={String(indent)}
+              onChange={(e) => {
+                setIndent(e.target.value === "tab" ? "tab" : (Number(e.target.value) as 2 | 4));
+                clearResult();
+              }}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+            >
+              {INDENT_OPTIONS.map((o) => (
+                <option key={String(o.value)} value={String(o.value)}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
-        <label
-          className={cn(
-            "flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-secondary",
-            !isJson && "opacity-50",
-          )}
-        >
-          <input
-            type="checkbox"
-            checked={sortKeys}
-            disabled={!isJson}
-            onChange={(e) => {
-              setSortKeys(e.target.checked);
-              clearResult();
-            }}
-            className="h-4 w-4 accent-primary"
-          />
-          Urutkan kunci
-        </label>
+        {isJson && (
+          <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-secondary">
+            <input
+              type="checkbox"
+              checked={sortKeys}
+              onChange={(e) => {
+                setSortKeys(e.target.checked);
+                clearResult();
+              }}
+              className="h-4 w-4 accent-primary"
+            />
+            Urutkan kunci
+          </label>
+        )}
 
-        <label
-          className={cn(
-            "flex flex-col gap-1.5",
-            isJson && "opacity-50",
-          )}
-        >
-          <span className="text-xs font-semibold text-secondary">Akhir baris</span>
-          <select
-            value={lineEnding}
-            disabled={isJson}
-            onChange={(e) => {
-              setLineEnding(e.target.value as LineEnding);
-              clearResult();
-            }}
-            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
-          >
-            <option value="lf">LF (Unix)</option>
-            <option value="crlf">CRLF (Windows)</option>
-          </select>
-        </label>
+        {isCsv && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-secondary">Delimiter CSV</span>
+            <select
+              value={csvDelimiter}
+              onChange={(e) => {
+                setCsvDelimiter(e.target.value as CsvDelimiterOption);
+                clearResult();
+              }}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+            >
+              {CSV_DELIMITER_OPTIONS.map((option) => (
+                <option key={String(option.value)} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
-        <label
-          className={cn(
-            "flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-secondary",
-            isJson && "opacity-50",
-          )}
-        >
-          <input
-            type="checkbox"
-            checked={dedupe}
-            disabled={isJson}
-            onChange={(e) => {
-              setDedupe(e.target.checked);
-              clearResult();
-            }}
-            className="h-4 w-4 accent-primary"
-          />
-          Hapus baris duplikat
-        </label>
+        {isUrl && (
+          <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-secondary">
+            <input
+              type="checkbox"
+              checked={urlNormalize}
+              onChange={(e) => {
+                setUrlNormalize(e.target.checked);
+                clearResult();
+              }}
+              className="h-4 w-4 accent-primary"
+            />
+            Normalisasi URL
+          </label>
+        )}
+
+        {(isText || isCsv || isUrl) && (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-semibold text-secondary">Akhir baris</span>
+            <select
+              value={lineEnding}
+              onChange={(e) => {
+                setLineEnding(e.target.value as LineEnding);
+                clearResult();
+              }}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+            >
+              <option value="lf">LF (Unix)</option>
+              <option value="crlf">CRLF (Windows)</option>
+            </select>
+          </label>
+        )}
+
+        {isText && (
+          <label className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-semibold text-secondary">
+            <input
+              type="checkbox"
+              checked={dedupe}
+              onChange={(e) => {
+                setDedupe(e.target.checked);
+                clearResult();
+              }}
+              className="h-4 w-4 accent-primary"
+            />
+            Hapus baris duplikat
+          </label>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={onProcess} disabled={overLimit || input.trim() === ""}>
             <Wand2 className="h-4 w-4" />
             Proses
           </Button>
-          <Button variant="outline" onClick={() => setInput(SAMPLE)}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setInput(SAMPLES[mode]);
+              clearResult();
+            }}
+          >
             <Sparkles className="h-4 w-4" />
             Muat contoh
           </Button>
@@ -253,6 +328,19 @@ export function TextFormatterTool() {
             Bersihkan
           </Button>
         </div>
+
+        {isCsv && (
+          <p className="w-full text-xs text-muted">
+            Delimiter dan kutip divalidasi; isi sel tidak diubah. Hanya gaya kutip,
+            BOM awal, dan akhir baris yang dinormalisasi.
+          </p>
+        )}
+        {isUrl && (
+          <p className="w-full text-xs text-muted">
+            URL hanya divalidasi dan dinormalisasi secara lokal; tidak ada alamat yang
+            di-fetch.
+          </p>
+        )}
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">
@@ -287,7 +375,7 @@ export function TextFormatterTool() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             spellCheck={false}
-            placeholder="Tempel JSON atau teks di sini…"
+            placeholder={inputPlaceholder}
             aria-invalid={overLimit || undefined}
             className={cn(
               "min-h-[320px] w-full resize-y rounded-2xl border bg-white p-4 font-mono text-sm text-secondary placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20 focus:outline-none",
@@ -342,6 +430,20 @@ export function TextFormatterTool() {
               </span>
             )}
           </div>
+          {resultMeta?.kind === "csv" && (
+            <p className="text-xs font-semibold text-slate-600">
+              CSV · {resultMeta.rowCount.toLocaleString("id-ID")} baris ×{" "}
+              {resultMeta.columnCount.toLocaleString("id-ID")} kolom · delimiter{" "}
+              {delimiterLabel(resultMeta.delimiter)}
+            </p>
+          )}
+          {resultMeta?.kind === "url" && (
+            <p className="text-xs font-semibold text-slate-600">
+              {resultMeta.total.toLocaleString("id-ID")} URL ·{" "}
+              {resultMeta.unique.toLocaleString("id-ID")} unik ·{" "}
+              {resultMeta.duplicates.toLocaleString("id-ID")} duplikat dihapus
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               variant="ghost"
@@ -361,6 +463,47 @@ export function TextFormatterTool() {
           </div>
         </div>
       </div>
+
+      {resultMeta?.kind === "csv" && resultMeta.previewRows.length > 0 && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-secondary">Pratinjau tabel CSV</h2>
+            <p className="text-xs text-muted">
+              {resultMeta.truncatedRows || resultMeta.truncatedColumns
+                ? `Dibatasi ${CSV_PREVIEW_LIMITS.maxRows} baris × ${CSV_PREVIEW_LIMITS.maxColumns} kolom`
+                : `${resultMeta.rowCount.toLocaleString("id-ID")} baris × ${resultMeta.columnCount.toLocaleString("id-ID")} kolom`}
+            </p>
+          </div>
+          <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+            <table className="min-w-full text-left text-xs">
+              <tbody>
+                {resultMeta.previewRows.map((row, rowIndex) => (
+                  <tr
+                    key={`row-${rowIndex}`}
+                    className={
+                      rowIndex === 0
+                        ? "bg-slate-50 font-semibold text-secondary"
+                        : "text-slate-600"
+                    }
+                  >
+                    {row.map((cell, cellIndex) => (
+                      <td
+                        key={`cell-${rowIndex}-${cellIndex}`}
+                        className="max-w-[16rem] border-b border-slate-100 px-3 py-2 align-top font-mono whitespace-pre-wrap break-words"
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">
+            Pratinjau dibatasi agar tetap ringan; hasil unduhan tetap berisi seluruh baris.
+          </p>
+        </section>
+      )}
     </div>
   );
 }

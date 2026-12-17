@@ -575,6 +575,43 @@ test("Formatter Teks memvalidasi JSON, merapikan teks CRLF + dedupe, dan memakai
   await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue("");
 });
 
+test("Formatter Teks memvalidasi CSV dan merapikan daftar URL secara lokal", async ({
+  page,
+}) => {
+  await page.goto("/tools/text-formatter");
+  await page.getByLabel("Mode").selectOption("csv-clean");
+  await page.getByLabel("Masukan").fill('nama,kota\r\n"Budi, S",Bandung\r\nSiti,Jakarta\r\n');
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue(
+    'nama,kota\n"Budi, S",Bandung\nSiti,Jakarta',
+  );
+  await expect(page.getByText("CSV · 3 baris × 2 kolom · delimiter koma")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pratinjau tabel CSV" })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Budi, S")).toBeVisible();
+
+  const csvDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Unduh" }).click();
+  const csvDownload = await csvDownloadPromise;
+  expect(csvDownload.suggestedFilename()).toBe("hasil.csv");
+  const csvBytes = await readFile((await csvDownload.path()) as string);
+  expect(csvBytes.toString("utf8")).toBe('nama,kota\n"Budi, S",Bandung\nSiti,Jakarta');
+
+  await page.getByLabel("Mode").selectOption("url-clean");
+  await page.getByLabel("Masukan").fill("https://contoh.test/a\nbukan url\n");
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByText(/URL tidak valid di baris 2/).last()).toBeVisible();
+
+  await page.getByLabel("Masukan").fill(
+    " https://Example.com:443/a \nhttps://example.com/a\nhttp://contoh.test:80\n",
+  );
+  await page.getByLabel("Normalisasi URL").check();
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue(
+    "https://example.com/a\nhttp://contoh.test/",
+  );
+  await expect(page.getByText("3 URL · 2 unik · 1 duplikat dihapus")).toBeVisible();
+});
+
 test("PDF Render Studio memilih halaman, merender PNG, dan membuat ZIP", async ({ page }) => {
   await page.goto("/tools/pdf-to-image");
   await expect(page.getByRole("heading", { name: "PDF ke Gambar" })).toBeVisible();
