@@ -612,6 +612,27 @@ test("Formatter Teks memvalidasi CSV dan merapikan daftar URL secara lokal", asy
   await expect(page.getByText("3 URL · 2 unik · 1 duplikat dihapus")).toBeVisible();
 });
 
+test("Formatter Teks mengodekan dan mendekode Base64 UTF-8 secara lokal", async ({
+  page,
+}) => {
+  await page.goto("/tools/text-formatter");
+  await page.getByLabel("Mode").selectOption("base64-encode");
+  await page.getByLabel("Masukan").fill("Halo 👋");
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue("SGFsbyDwn5GL");
+  await expect(page.getByText("Base64 encode · 9 → 12 byte")).toBeVisible();
+
+  await page.getByLabel("Mode").selectOption("base64-decode");
+  await page.getByLabel("Masukan").fill("SGFs\nbyDwn5GL");
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByRole("textbox", { name: "Hasil" })).toHaveValue("Halo 👋");
+  await expect(page.getByText("Base64 decode · 12 → 9 byte")).toBeVisible();
+
+  await page.getByLabel("Masukan").fill("bukan base64!");
+  await page.getByRole("button", { name: "Proses" }).click();
+  await expect(page.getByText(/Base64 tidak valid/).last()).toBeVisible();
+});
+
 test("PDF Render Studio memilih halaman, merender PNG, dan membuat ZIP", async ({ page }) => {
   await page.goto("/tools/pdf-to-image");
   await expect(page.getByRole("heading", { name: "PDF ke Gambar" })).toBeVisible();

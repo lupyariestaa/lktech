@@ -159,17 +159,17 @@ export const TOOLS: readonly ToolDefinition[] = [
   {
     slug: "text-formatter",
     name: "Formatter Teks",
-    summary: "Rapikan JSON, teks, CSV, dan daftar URL secara lokal.",
+    summary: "Rapikan JSON, teks, CSV, daftar URL, dan encode/decode Base64 secara lokal.",
     description:
-      "Validasi & format JSON, rapikan teks (spasi, duplikat, LF/CRLF), validasi/normalisasi CSV dengan pratinjau tabel terbatas, serta bersihkan dan deduplikasi daftar URL tanpa fetch. Semua diproses lokal di browser.",
+      "Validasi & format JSON, rapikan teks (spasi, duplikat, LF/CRLF), validasi/normalisasi CSV dengan pratinjau tabel terbatas, bersihkan dan deduplikasi daftar URL tanpa fetch, serta encode/decode Base64 UTF-8 dengan batas byte ketat. Semua diproses lokal di browser.",
     category: "produktivitas",
     status: "tersedia",
-    keywords: ["teks", "json", "csv", "url", "format", "minify", "pretty", "rapikan", "validasi", "crlf", "duplikat"],
+    keywords: ["teks", "json", "csv", "url", "base64", "encode", "decode", "format", "minify", "pretty", "rapikan", "validasi", "crlf", "duplikat"],
     icon: "Braces",
     local: true,
     privacyNote:
       "Teks diproses di browser Anda; tidak ada isi yang dikirim atau disimpan di server.",
-    format: { from: "JSON / teks / CSV / URL", to: "JSON rapi / teks / CSV / URL bersih" },
+    format: { from: "JSON / teks / CSV / URL / Base64", to: "JSON rapi / teks / CSV / URL / Base64" },
     limitLabel: "Maks. 2 juta karakter",
     related: ["color-picker"],
     isNew: true,

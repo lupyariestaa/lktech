@@ -198,10 +198,10 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
     slug: "text-formatter",
     title: "Formatter JSON & Teks Online yang Berjalan Lokal",
     intro:
-      "Formatter Teks merapikan JSON dengan indentasi pilihan, memadatkannya menjadi satu baris, membersihkan teks biasa—termasuk akhir baris LF/CRLF, hapus baris duplikat, dan pakai hasil sebagai masukan—serta memvalidasi CSV (dengan pratinjau tabel terbatas) dan daftar URL tanpa pernah melakukan fetch. Isi teks tidak dikirim ke server.",
+      "Formatter Teks merapikan JSON dengan indentasi pilihan, memadatkannya menjadi satu baris, membersihkan teks biasa—termasuk akhir baris LF/CRLF, hapus baris duplikat, dan pakai hasil sebagai masukan—memvalidasi CSV (dengan pratinjau tabel terbatas), merapikan daftar URL tanpa fetch, serta encode/decode Base64 UTF-8 dengan batas byte ketat. Base64 bukan enkripsi. Isi teks tidak dikirim ke server.",
     steps: [
-      "Tempel teks, JSON, CSV, atau daftar URL (satu per baris) ke area input.",
-      "Pilih mode: JSON (rapikan/minify), teks, CSV, atau daftar URL.",
+      "Tempel teks, JSON, CSV, daftar URL, atau Base64 ke area input.",
+      "Pilih mode: JSON (rapikan/minify), teks, CSV, daftar URL, encode Base64, atau decode Base64.",
       "Atur opsi khusus mode: indentasi/urutkan kunci untuk JSON; akhir baris dan hapus duplikat untuk teks; delimiter dan akhir baris untuk CSV; normalisasi URL untuk daftar URL.",
       "Jalankan pemrosesan, tinjau hasil/pratinjau, lalu salin, unduh, atau pakai hasil sebagai masukan.",
     ],
@@ -212,6 +212,7 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
       "Menyiapkan file teks atau CSV berakhiran CRLF untuk sistem Windows.",
       "Memeriksa dan menormalkan CSV hasil ekspor sebelum diimpor ke aplikasi lain.",
       "Membersihkan daftar tautan dari spasi, duplikat, dan format host/protokol yang tidak konsisten.",
+      "Mengodekan teks UTF-8 ke Base64 standar atau mendekode Base64 kembali ke teks yang bisa dibaca.",
     ],
     faq: [
       {
@@ -253,6 +254,11 @@ export const TOOL_GUIDES: readonly ToolGuide[] = [
         question: "Apakah daftar URL di-fetch atau dicek ke internet?",
         answer:
           "Tidak. Mode daftar URL hanya memeriksa sintaks http/https secara lokal, membuang baris kosong, menghapus duplikat, dan opsional menormalkan host/protokol. Tidak ada permintaan jaringan yang dibuat.",
+      },
+      {
+        question: "Apakah Base64 di sini aman untuk rahasia?",
+        answer:
+          "Base64 adalah encoding, bukan enkripsi. Tool ini mengodekan teks UTF-8 ke Base64 standar dan mendekodenya kembali secara lokal di browser dengan validasi alfabet/padding serta batas 1.500.000 byte. Spasi dan baris baru pada masukan decode diabaikan.",
       },
     ],
   },

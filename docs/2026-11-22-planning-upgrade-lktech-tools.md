@@ -362,9 +362,10 @@ Sudah tersedia:
 - Modul Teks (P0): trim spasi ujung baris, ringkas baris kosong berlebih, akhir baris LF/CRLF, hapus baris duplikat (mempertahankan kemunculan pertama), statistik masukan/hasil, ringkasan selisih karakter/baris, salin, unduh `.json`/`.txt`, dan **Pakai hasil sebagai masukan** dengan konfirmasi bila draf berbeda.
 - Modul CSV (P1): parser ketat (delimiter otomatis/koma/titik koma/tab, kutip ganda, baris baru dalam kutip), pesan error baris, isi sel tidak diubah, serialisasi ulang dengan gaya kutip kanonik + LF/CRLF, pratinjau tabel dibatasi 20 baris × 10 kolom, ekspor `text/csv` (`.csv`).
 - Modul daftar URL (P1): trim, abaikan baris kosong, validasi sintaks http/https dengan nomor baris, deduplikasi dengan urutan dipertahankan, normalisasi host/protokol opsional, tanpa fetch; ekspor `.txt`.
+- Modul Base64 (P2): encode teks UTF-8 ke Base64 standar dan decode ketat (alfabet, padding, bit kanonik, UTF-8 valid; spasi/baris baru diabaikan), meta byte masukan/keluaran, batas 1.500.000 byte; bukan enkripsi; ekspor `.txt`.
 - Batas 2 juta karakter ditampilkan dan input di atas batas ditolak jujur.
 
-Sisa: mode Base64 (P2), serta QA lintas browser.
+Sisa: QA lintas browser dan perangkat low-memory.
 
 ### UX target
 

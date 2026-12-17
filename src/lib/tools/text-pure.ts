@@ -11,13 +11,20 @@ export const TEXT_LIMITS = {
   maxInputChars: 2_000_000,
 } as const;
 
+export const BASE64_LIMITS = {
+  /** Batas byte UTF-8 agar encode/decode Base64 tetap ringan di browser. */
+  maxBytes: 1_500_000,
+} as const;
+
 export type JsonIndent = 2 | 4 | "tab";
 export type TextMode =
   | "json-pretty"
   | "json-minify"
   | "text-clean"
   | "csv-clean"
-  | "url-clean";
+  | "url-clean"
+  | "base64-encode"
+  | "base64-decode";
 export type LineEnding = "lf" | "crlf";
 export type CsvDelimiter = "," | ";" | "\t";
 export type CsvDelimiterOption = CsvDelimiter | "auto";
@@ -52,7 +59,14 @@ export type UrlMeta = {
   duplicates: number;
 };
 
-export type TransformMeta = CsvMeta | UrlMeta;
+export type Base64Meta = {
+  kind: "base64";
+  direction: "encode" | "decode";
+  inputBytes: number;
+  outputBytes: number;
+};
+
+export type TransformMeta = CsvMeta | UrlMeta | Base64Meta;
 
 export type TransformOptions = {
   mode: TextMode;
@@ -440,6 +454,106 @@ export function transformUrlList(
   };
 }
 
+const BASE64_ALPHABET = /^[A-Za-z0-9+/]*={0,2}$/;
+const BASE64_CHUNK_SIZE = 0x8000;
+
+function bytesToBinaryString(bytes: Uint8Array): string {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += BASE64_CHUNK_SIZE) {
+    binary += String.fromCharCode(
+      ...bytes.subarray(index, index + BASE64_CHUNK_SIZE),
+    );
+  }
+  return binary;
+}
+
+export type Base64Result =
+  | { ok: true; output: string; inputBytes: number; outputBytes: number }
+  | { ok: false; error: string };
+
+/** Encode teks UTF-8 ke Base64 standar (bukan enkripsi). */
+export function encodeBase64Text(input: string): Base64Result {
+  const value = input ?? "";
+  if (value.length === 0) {
+    return { ok: false, error: "Tidak ada teks untuk di-encode." };
+  }
+  const bytes = new TextEncoder().encode(value);
+  if (bytes.length > BASE64_LIMITS.maxBytes) {
+    return {
+      ok: false,
+      error: `Teks terlalu besar untuk Base64 (${bytes.length.toLocaleString("id-ID")} byte; maks ${BASE64_LIMITS.maxBytes.toLocaleString("id-ID")} byte).`,
+    };
+  }
+  const output = btoa(bytesToBinaryString(bytes));
+  return {
+    ok: true,
+    output,
+    inputBytes: bytes.length,
+    outputBytes: output.length,
+  };
+}
+
+/**
+ * Decode Base64 standar menjadi teks UTF-8. Spasi/baris baru diabaikan,
+ * alfabet/padding divalidasi, dan byte hasil wajib UTF-8 valid.
+ */
+export function decodeBase64Text(input: string): Base64Result {
+  const cleaned = (input ?? "").replace(/\s+/g, "");
+  if (cleaned.length === 0) {
+    return { ok: false, error: "Tidak ada Base64 untuk di-decode." };
+  }
+  if (cleaned.length > TEXT_LIMITS.maxInputChars) {
+    return {
+      ok: false,
+      error: `Base64 terlalu panjang (maks ${TEXT_LIMITS.maxInputChars.toLocaleString("id-ID")} karakter).`,
+    };
+  }
+  if (!BASE64_ALPHABET.test(cleaned)) {
+    return {
+      ok: false,
+      error:
+        "Base64 tidak valid: gunakan hanya huruf, angka, +, /, dan padding = di akhir.",
+    };
+  }
+  if (cleaned.length % 4 !== 0) {
+    return {
+      ok: false,
+      error: "Base64 tidak valid: panjang data harus kelipatan 4 karakter.",
+    };
+  }
+  let binary: string;
+  try {
+    binary = atob(cleaned);
+  } catch {
+    return { ok: false, error: "Base64 tidak valid." };
+  }
+  if (btoa(binary) !== cleaned) {
+    return {
+      ok: false,
+      error: "Base64 tidak valid: padding atau bit akhir tidak sesuai.",
+    };
+  }
+  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  if (bytes.length > BASE64_LIMITS.maxBytes) {
+    return {
+      ok: false,
+      error: `Hasil decode melebihi batas ${BASE64_LIMITS.maxBytes.toLocaleString("id-ID")} byte.`,
+    };
+  }
+  let output: string;
+  try {
+    output = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return { ok: false, error: "Hasil decode bukan teks UTF-8 yang valid." };
+  }
+  return {
+    ok: true,
+    output,
+    inputBytes: cleaned.length,
+    outputBytes: bytes.length,
+  };
+}
+
 /**
  * Transformasi teks sesuai mode.
  * - `json-pretty`: validasi JSON lalu cetak rapi.
@@ -447,6 +561,8 @@ export function transformUrlList(
  * - `text-clean`: rapikan spasi/baris tanpa parsing.
  * - `csv-clean`: parse/validasi CSV lalu serialisasi ulang; isi sel tetap.
  * - `url-clean`: validasi, deduplikasi, dan normalisasi daftar URL lokal.
+ * - `base64-encode`: encode teks UTF-8 ke Base64 standar.
+ * - `base64-decode`: decode Base64 standar ke teks UTF-8 ketat.
  */
 export function transformText(
   input: string,
@@ -510,6 +626,28 @@ export function transformText(
       output: result.output,
       stats: result.stats,
       meta: result.meta,
+    };
+  }
+
+  if (options.mode === "base64-encode" || options.mode === "base64-decode") {
+    const direction = options.mode === "base64-encode" ? "encode" : "decode";
+    const result =
+      direction === "encode"
+        ? encodeBase64Text(value)
+        : decodeBase64Text(value);
+    if (!result.ok) {
+      return { ok: false, error: result.error, stats: inputStats };
+    }
+    return {
+      ok: true,
+      output: result.output,
+      stats: countTextStats(result.output),
+      meta: {
+        kind: "base64",
+        direction,
+        inputBytes: result.inputBytes,
+        outputBytes: result.outputBytes,
+      },
     };
   }
 

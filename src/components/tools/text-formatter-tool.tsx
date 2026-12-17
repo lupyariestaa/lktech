@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDownToLine, Check, Copy, Download, Eraser, Sparkles, Wand2 } from "lucide-react";
 import { Button, ButtonAnchor } from "@/components/ui/button";
 import {
+  BASE64_LIMITS,
   CSV_PREVIEW_LIMITS,
   TEXT_LIMITS,
   countTextStats,
@@ -17,12 +18,18 @@ import {
 } from "@/lib/tools/text-pure";
 import { cn } from "@/lib/utils";
 
-const MODE_OPTIONS: Array<{ value: TextMode; label: string; group: "JSON" | "Teks & data" }> = [
+const MODE_OPTIONS: Array<{
+  value: TextMode;
+  label: string;
+  group: "JSON" | "Teks & data" | "Base64";
+}> = [
   { value: "json-pretty", label: "Rapikan JSON", group: "JSON" },
   { value: "json-minify", label: "Minify JSON", group: "JSON" },
   { value: "text-clean", label: "Rapikan teks", group: "Teks & data" },
   { value: "csv-clean", label: "Rapikan CSV", group: "Teks & data" },
   { value: "url-clean", label: "Rapikan daftar URL", group: "Teks & data" },
+  { value: "base64-encode", label: "Encode Base64", group: "Base64" },
+  { value: "base64-decode", label: "Decode Base64", group: "Base64" },
 ];
 
 const INDENT_OPTIONS: Array<{ value: JsonIndent; label: string }> = [
@@ -46,6 +53,8 @@ const SAMPLES: Record<TextMode, string> = {
   "text-clean": "halo dunia  \n\n\n\n  lktech  \n",
   "csv-clean": 'nama,kota,nilai\r\n"Budi, S","Bandung",90\r\nSiti,"Jakarta",85\r\n',
   "url-clean": " https://Example.com:443/a \nhttps://example.com/a\nhttp://contoh.test/path \n",
+  "base64-encode": "Halo, LKTech!",
+  "base64-decode": "SGFsbywgTEtUZWNoIQ==",
 };
 
 /** Label delimiter CSV yang ramah dibaca. */
@@ -91,6 +100,7 @@ export function TextFormatterTool() {
   const isText = mode === "text-clean";
   const isCsv = mode === "csv-clean";
   const isUrl = mode === "url-clean";
+  const isBase64 = mode === "base64-encode" || mode === "base64-decode";
   const overLimit = inputStats.chars > TEXT_LIMITS.maxInputChars;
 
   const clearResult = () => {
@@ -172,7 +182,11 @@ export function TextFormatterTool() {
     ? "Tempel CSV di sini…"
     : isUrl
       ? "Tempel satu URL http/https per baris…"
-      : "Tempel JSON atau teks di sini…";
+      : isBase64
+        ? mode === "base64-encode"
+          ? "Tempel teks UTF-8 yang akan di-encode ke Base64…"
+          : "Tempel Base64 standar yang akan di-decode…"
+        : "Tempel JSON atau teks di sini…";
 
   return (
     <div className="flex flex-col gap-6">
@@ -188,7 +202,7 @@ export function TextFormatterTool() {
             }}
             className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
           >
-            {(["JSON", "Teks & data"] as const).map((group) => (
+            {(["JSON", "Teks & data", "Base64"] as const).map((group) => (
               <optgroup key={group} label={group}>
                 {MODE_OPTIONS.filter((option) => option.group === group).map((option) => (
                   <option key={option.value} value={option.value}>
@@ -341,6 +355,13 @@ export function TextFormatterTool() {
             di-fetch.
           </p>
         )}
+        {isBase64 && (
+          <p className="w-full text-xs text-muted">
+            Base64 adalah encoding, bukan enkripsi. Diproses lokal di browser; batas{" "}
+            {BASE64_LIMITS.maxBytes.toLocaleString("id-ID")} byte UTF-8. Spasi dan baris
+            baru pada masukan decode diabaikan.
+          </p>
+        )}
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">
@@ -442,6 +463,13 @@ export function TextFormatterTool() {
               {resultMeta.total.toLocaleString("id-ID")} URL ·{" "}
               {resultMeta.unique.toLocaleString("id-ID")} unik ·{" "}
               {resultMeta.duplicates.toLocaleString("id-ID")} duplikat dihapus
+            </p>
+          )}
+          {resultMeta?.kind === "base64" && (
+            <p className="text-xs font-semibold text-slate-600">
+              Base64 {resultMeta.direction} ·{" "}
+              {resultMeta.inputBytes.toLocaleString("id-ID")} →{" "}
+              {resultMeta.outputBytes.toLocaleString("id-ID")} byte
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">

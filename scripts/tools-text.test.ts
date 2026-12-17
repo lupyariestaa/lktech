@@ -2,13 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 // @ts-expect-error Node strip-types runner needs explicit extension.
 import {
+  BASE64_LIMITS,
   CSV_PREVIEW_LIMITS,
   TEXT_LIMITS,
   cleanText,
   countTextStats,
+  decodeBase64Text,
   dedupeLines,
   detectCsvDelimiter,
   describeJsonError,
+  encodeBase64Text,
   escapeCsvCell,
   formatCsv,
   indentValue,
@@ -38,7 +41,7 @@ test("countTextStats: kosong, kata, baris, byte UTF-8", () => {
     lines: 3,
     bytes: 6,
   });
-  const accented = countTextStats("Ã©");
+  const accented = countTextStats("é");
   assert.equal(accented.chars, 1);
   assert.equal(accented.bytes, 2);
 });
@@ -294,4 +297,86 @@ test("transformUrlList: trim, validasi, dedupe, dan normalisasi opsional", () =>
   const empty = transformText("  \n \n", { mode: "url-clean" });
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.match(empty.error, /Tidak ada URL/);
+});
+
+test("encodeBase64Text & decodeBase64Text: UTF-8, Unicode, dan spasi/baris baru", () => {
+  const ascii = encodeBase64Text("Halo, LKTech!");
+  assert.equal(ascii.ok, true);
+  if (ascii.ok) {
+    assert.equal(ascii.output, "SGFsbywgTEtUZWNoIQ==");
+    assert.equal(ascii.inputBytes, 13);
+    assert.equal(ascii.outputBytes, 20);
+  }
+
+  const unicode = "Halo 👋 é 日本";
+  const encoded = encodeBase64Text(unicode);
+  assert.equal(encoded.ok, true);
+  if (!encoded.ok) return;
+  const decoded = decodeBase64Text(encoded.output);
+  assert.equal(decoded.ok, true);
+  if (decoded.ok) {
+    assert.equal(decoded.output, unicode);
+    assert.equal(decoded.outputBytes, new TextEncoder().encode(unicode).length);
+  }
+
+  const wrapped = decodeBase64Text("SGVs\nbG8g\r\nV29ybGQ=");
+  assert.equal(wrapped.ok, true);
+  if (wrapped.ok) assert.equal(wrapped.output, "Hello World");
+
+  const emoji = decodeBase64Text("8J+Riw==");
+  assert.equal(emoji.ok, true);
+  if (emoji.ok) assert.equal(emoji.output, "👋");
+});
+
+test("encodeBase64Text & decodeBase64Text: menolak input kosong, alfabet, padding, dan UTF-8 invalid", () => {
+  const emptyEncode = encodeBase64Text("");
+  assert.equal(emptyEncode.ok, false);
+  if (!emptyEncode.ok) assert.match(emptyEncode.error, /Tidak ada teks/);
+
+  const emptyDecode = decodeBase64Text("  \n ");
+  assert.equal(emptyDecode.ok, false);
+  if (!emptyDecode.ok) assert.match(emptyDecode.error, /Tidak ada Base64/);
+
+  const alphabet = decodeBase64Text("bukan base64!");
+  assert.equal(alphabet.ok, false);
+  if (!alphabet.ok) {
+    assert.match(alphabet.error, /Base64 tidak valid/);
+    assert.doesNotMatch(alphabet.error, /bukan base64/);
+  }
+
+  const length = decodeBase64Text("SGVsbG8");
+  assert.equal(length.ok, false);
+  if (!length.ok) assert.match(length.error, /kelipatan 4/);
+
+  const nonCanonical = decodeBase64Text("AB==");
+  assert.equal(nonCanonical.ok, false);
+  if (!nonCanonical.ok) assert.match(nonCanonical.error, /padding atau bit akhir/);
+
+  const invalidUtf8 = decodeBase64Text("/w==");
+  assert.equal(invalidUtf8.ok, false);
+  if (!invalidUtf8.ok) assert.match(invalidUtf8.error, /UTF-8/);
+});
+
+test("transformText base64: meta byte, batas ukuran ketat, dan roundtrip", () => {
+  const encoded = transformText("Halo 👋", { mode: "base64-encode" });
+  assert.equal(encoded.ok, true);
+  if (!encoded.ok) return;
+  assert.equal(encoded.meta?.kind, "base64");
+  if (encoded.meta?.kind === "base64") {
+    assert.equal(encoded.meta.direction, "encode");
+    assert.equal(encoded.meta.inputBytes, new TextEncoder().encode("Halo 👋").length);
+    assert.equal(encoded.meta.outputBytes, encoded.output.length);
+  }
+
+  const decoded = transformText(encoded.output, { mode: "base64-decode" });
+  assert.equal(decoded.ok, true);
+  if (decoded.ok) {
+    assert.equal(decoded.output, "Halo 👋");
+    if (decoded.meta?.kind === "base64") assert.equal(decoded.meta.direction, "decode");
+  }
+
+  const huge = "a".repeat(BASE64_LIMITS.maxBytes + 1);
+  const tooBig = transformText(huge, { mode: "base64-encode" });
+  assert.equal(tooBig.ok, false);
+  if (!tooBig.ok) assert.match(tooBig.error, /terlalu besar untuk Base64/);
 });
