@@ -105,6 +105,11 @@ test("wiring: endpoint & report-uri terpasang (ADM-05)", () => {
   assert.match(config, /report-uri \/api\/csp-report/);
   // CSP penuh tetap report-only (belum enforce).
   assert.match(config, /Content-Security-Policy-Report-Only/);
+  // Worker lokal/blob dan WASM self-host (pdf.js & AVIF) diizinkan untuk
+  // persiapan enforce tanpa membuka `unsafe-eval`.
+  assert.match(config, /worker-src 'self' blob:/);
+  assert.match(config, /"script-src[^"]*'wasm-unsafe-eval'/);
+  assert.doesNotMatch(config, /"script-src[^"]*'unsafe-eval'/);
 
   const route = read("src/app/api/csp-report/route.ts");
   assert.match(route, /parseCspReports\(raw\)/);

@@ -23,7 +23,9 @@ const REPORT_ONLY_CSP = [
   "img-src 'self' data: blob: https://res.cloudinary.com https://images.unsplash.com https://lh3.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com",
   "media-src 'self' https://res.cloudinary.com",
   "font-src 'self' data:",
-  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://www.gstatic.com https://apis.google.com https://va.vercel-scripts.com https://*.sentry.io",
+  // Decoder/encoder WASM lokal (pdf.js & AVIF) butuh izin WebAssembly saat
+  // kebijakan ini dipromosikan menjadi enforce; tetap terbatas tanpa 'unsafe-eval'.
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.googletagmanager.com https://www.google-analytics.com https://www.gstatic.com https://apis.google.com https://va.vercel-scripts.com https://*.sentry.io",
   "style-src 'self' 'unsafe-inline'",
   "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com https://www.google-analytics.com https://region1.google-analytics.com https://vitals.vercel-insights.com https://*.ingest.sentry.io https://api.cloudinary.com",
   "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com https://www.youtube.com https://www.youtube-nocookie.com",

@@ -285,7 +285,7 @@ Memperluas tool WebP yang sudah dirilis menjadi konverter batch yang tetap ketat
 
 Sudah tersedia: hingga 20 gambar lokal dengan preflight signature/dimensi, urutan naik/turun + **drag-and-drop**, thumbnail, **pilihan banyak item untuk putar/hapus massal**, **rotasi 90° per gambar**, **1/2/4 gambar per halaman** (grid menyesuaikan orientasi), ukuran halaman A4/Letter/**Legal**/ukuran gambar, orientasi potret/lanskap/otomatis, margin, **warna latar halaman**, mode **contain/cover** per sel, metadata opsional (judul/penulis), **halaman sampul**, nomor halaman, ringkasan jumlah halaman + **perkiraan kasar ukuran keluaran**, serta verifikasi signature `%PDF-` sebelum unduhan.
 
-Catatan: QA lintas browser dan uji perangkat low-memory masih terbuka (non-fitur).
+Catatan (2026-12-18): QA desktop Chrome/Edge dan constrained-heap 512 MB sudah lulus E2E; sisa Firefox/Safari/iOS/Android nyata dan screen reader/zoom 200% — lihat `docs/2026-12-18-audit-hardening-lktech-tools.md`.
 
 ### Kondisi awal
 
@@ -315,7 +315,7 @@ Tool ini sudah mendukung banyak gambar, urutan dasar, pilihan A4/Letter/fit, mar
 
 Sudah tersedia: satu PDF lokal hingga 25 MB, pemilih halaman lewat **pratinjau visual** (hingga 30 halaman), klik per halaman, pilih semua pratinjau, hapus pilihan, ganjil/genap, atau rentang; format PNG/JPG, preset resolusi web/standar/cetak, render **berurutan** satu halaman sekali, nama hasil zero-padded, status/dimensi/ukuran per halaman, ulangi halaman gagal, hentikan setelah halaman aktif, unduhan per hasil, dan **ZIP lokal**. MIME, magic signature, serta dimensi tiap hasil diverifikasi sebelum URL unduhan/ZIP dibuat. Semua URL object dan kanvas dibersihkan setelah dipakai.
 
-Catatan: PDF dengan lebih dari 30 halaman perlu diproses dalam beberapa rentang; QA lintas browser dan low-memory masih terbuka.
+Catatan: PDF dengan lebih dari 30 halaman perlu diproses dalam beberapa rentang; QA desktop Chrome/Edge + constrained-heap 512 MB sudah lulus, sisa Firefox/Safari/iOS/Android nyata.
 
 ### Tujuan
 
@@ -365,7 +365,7 @@ Sudah tersedia:
 - Modul Base64 (P2): encode teks UTF-8 ke Base64 standar dan decode ketat (alfabet, padding, bit kanonik, UTF-8 valid; spasi/baris baru diabaikan), meta byte masukan/keluaran, batas 1.500.000 byte; bukan enkripsi; ekspor `.txt`.
 - Batas 2 juta karakter ditampilkan dan input di atas batas ditolak jujur.
 
-Sisa: QA lintas browser dan perangkat low-memory.
+QA desktop Chrome/Edge + constrained-heap 512 MB lulus (2026-12-18); sisa Firefox/Safari/iOS/Android nyata dan screen reader/zoom 200%.
 
 ### UX target
 
@@ -505,12 +505,12 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 - ✅ Antrean batch, output global, hasil per item, ZIP, parser animasi, dan verifikasi signature sudah diport ke WebP ke Gambar.
 - ✅ Rasio output, mode fit `contain`/`cover`, latar transparan/solid, dan thumbnail antrean tersedia di kedua konverter.
-- Sisa: QA codec Chrome/Firefox/Safari untuk PNG/JPG/GIF/BMP/AVIF serta uji perangkat low-memory.
+- Sisa: QA codec Firefox/Safari dan perangkat mobile nyata; QA desktop Chrome/Edge + constrained-heap 512 MB sudah lulus untuk alur E2E yang ada (lihat audit Fase 6).
 
 ### Fase 4 — PDF Composer dan PDF Render Studio
 
 - ✅ PDF Composer: rotasi 90° per gambar, Legal + orientasi, latar halaman, contain/cover, metadata judul/penulis, nomor halaman, halaman sampul, drag-and-drop reorder dengan fallback tombol, multi-select putar/hapus, 1/2/4 gambar per halaman, perkiraan kasar ukuran keluaran, dan verifikasi signature `%PDF-`.
-- Sisa PDF Composer: QA lintas browser dan uji perangkat low-memory (bukan fitur baru).
+- Sisa PDF Composer: QA Firefox/Safari/iOS/Android nyata; Chrome/Edge + constrained-heap 512 MB sudah lulus.
 - ✅ PDF Render Studio: pemilihan halaman visual/rentang/ganjil-genap, preset resolusi, render satu-per-satu, hasil per halaman + retry, ZIP lokal, nama zero-padded, dan verifikasi MIME/signature/dimensi.
 - Tingkatkan pengalaman susun gambar dan pilih halaman dengan komponen antrean/thumbnail yang sama.
 - Tambahkan ZIP untuk PDF ke gambar dan output validation.
@@ -523,10 +523,13 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 ### Fase 6 — Hardening, dokumentasi, dan observability aman
 
-- Lengkapi cross-browser/mobile/accessibility QA.
-- Audit dependency/lisensi serta kerentanan setelah dependency baru ditambahkan.
-- Tinjau bundle analyzer, asset caching, CSP Worker/WASM, dan log error agar tidak membocorkan data pengguna.
-- Perbarui semua panduan publik, sitemap/static params bila ada tool baru, dan materi katalog.
+**Status (2026-12-18):** audit dependency/lisensi + review privasi/CSP/caching selesai; QA desktop Chrome, Edge, dan constrained-heap 512 MB lulus. Sisa QA Firefox/Safari/iOS/Android nyata, screen reader/zoom 200%, dan enforce CSP penuh. Detail: [`docs/2026-12-18-audit-hardening-lktech-tools.md`](2026-12-18-audit-hardening-lktech-tools.md).
+
+- ✅ Audit dependency/lisensi: `npm audit --omit=dev` **0 kerentanan**; sisa 14 advisory dev-only melalui `firebase-tools@15.40.0` (`tar` high + 13 moderate) karena `firebase-tools@16` menuntut Java 25 (lokal Java 21). Lisensi produksi langsung 16 MIT / 6 Apache-2.0 / 1 ISC; catatan LGPL libvips opsional dan FSL Sentry CLI build-time terdokumentasi.
+- ✅ Review privasi/CSP/caching: tidak ada `fetch`/XHR/sendBeacon/FormData di komponen/lib tools; storage hanya slug/statistik; CSP tetap report-only dengan `worker-src 'self' blob:` dan `'wasm-unsafe-eval'` untuk pdf.js/AVIF WASM tanpa `'unsafe-eval'`; aset pdf.js/AVIF self-host dengan cache default (tanpa immutable karena nama tidak ber-hash).
+- ✅ QA desktop & low-memory: E2E Auth Emulator **26/26** lulus di Chrome, Edge, dan Chrome dengan `--js-flags=--max-old-space-size=512`; unit **1228/1228**, tsc, ESLint, build lulus.
+- ✅ Panduan publik, registry, roadmap, dan `TASK-SELANJUTNYA.md` sinkron dengan perilaku aktual.
+- ⏳ Sisa QA: Firefox desktop, Safari macOS/iOS, Android Chrome nyata, screen reader/zoom 200%, enforce CSP penuh setelah nonce/hash siap, dan upgrade `firebase-tools` saat Java 25 tersedia.
 
 ---
 
