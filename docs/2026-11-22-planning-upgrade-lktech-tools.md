@@ -523,13 +523,13 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 ### Fase 6 — Hardening, dokumentasi, dan observability aman
 
-**Status (2026-12-18):** audit dependency/lisensi + review privasi/CSP/caching selesai; QA desktop Chrome, Edge, dan constrained-heap 512 MB lulus. Sisa QA Firefox/Safari/iOS/Android nyata, screen reader/zoom 200%, dan enforce CSP penuh. Detail: [`docs/2026-12-18-audit-hardening-lktech-tools.md`](2026-12-18-audit-hardening-lktech-tools.md).
+**Status (2026-12-19):** audit dependency/lisensi + review privasi/CSP/caching selesai; `firebase-tools@16.0.1` aktif dengan Java 25; QA desktop Chrome, Edge, dan constrained-heap 512 MB lulus. Sisa QA Firefox/Safari/iOS/Android nyata, screen reader/zoom 200%, dan enforce CSP penuh. Detail: [`docs/2026-12-18-audit-hardening-lktech-tools.md`](2026-12-18-audit-hardening-lktech-tools.md).
 
-- ✅ Audit dependency/lisensi: `npm audit --omit=dev` **0 kerentanan**; sisa 14 advisory dev-only melalui `firebase-tools@15.40.0` (`tar` high + 13 moderate) karena `firebase-tools@16` menuntut Java 25 (lokal Java 21). Lisensi produksi langsung 16 MIT / 6 Apache-2.0 / 1 ISC; catatan LGPL libvips opsional dan FSL Sentry CLI build-time terdokumentasi.
+- ✅ Audit dependency/lisensi: `npm audit --omit=dev` **0 kerentanan**; sisa **7 advisory moderate dev-only** melalui `firebase-tools@16.0.1` (tidak ada high/critical; advisory `tar` high hilang). Lisensi produksi langsung 16 MIT / 6 Apache-2.0 / 1 ISC; catatan LGPL libvips opsional dan FSL Sentry CLI build-time terdokumentasi.
 - ✅ Review privasi/CSP/caching: tidak ada `fetch`/XHR/sendBeacon/FormData di komponen/lib tools; storage hanya slug/statistik; CSP tetap report-only dengan `worker-src 'self' blob:` dan `'wasm-unsafe-eval'` untuk pdf.js/AVIF WASM tanpa `'unsafe-eval'`; aset pdf.js/AVIF self-host dengan cache default (tanpa immutable karena nama tidak ber-hash).
-- ✅ QA desktop & low-memory: E2E Auth Emulator **26/26** lulus di Chrome, Edge, dan Chrome dengan `--js-flags=--max-old-space-size=512`; unit **1228/1228**, tsc, ESLint, build lulus.
+- ✅ QA desktop & low-memory: E2E Auth Emulator **26/26** lulus di Chrome, Edge, dan Chrome dengan `--js-flags=--max-old-space-size=512`; unit **1228/1228**, tsc, ESLint, build lulus. `firebase-tools@16.0.1` memakai JDK 25 via `JAVA_HOME` (wrapper `scripts/run-firebase-emulators.mjs`); `E2E_CHANNEL` opsional untuk browser sistem.
 - ✅ Panduan publik, registry, roadmap, dan `TASK-SELANJUTNYA.md` sinkron dengan perilaku aktual.
-- ⏳ Sisa QA: Firefox desktop, Safari macOS/iOS, Android Chrome nyata, screen reader/zoom 200%, enforce CSP penuh setelah nonce/hash siap, dan upgrade `firebase-tools` saat Java 25 tersedia.
+- ⏳ Sisa QA: Firefox desktop, Safari macOS/iOS, Android Chrome nyata, screen reader/zoom 200%, enforce CSP penuh setelah nonce/hash siap, dan pantau rilis `firebase-tools` untuk advisory `glob`/`minimatch` dev-only.
 
 ---
 

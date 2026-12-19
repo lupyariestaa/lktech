@@ -1,8 +1,8 @@
 # Audit Hardening LKTech Tools — Fase 6
 
-**Tanggal:** 2026-12-18
+**Tanggal:** 2026-12-18 (diperbarui 2026-12-19: upgrade `firebase-tools@16.0.1` + Java 25)
 **Cakupan:** hardening LKTech Tools (Color Studio, konverter gambar batch, PDF Composer, PDF Render Studio, Text & Data Formatter), audit dependency/lisensi, review privasi/CSP/asset caching, dan QA lintas browser/low-memory.
-**Status:** audit dependency/lisensi dan review keamanan selesai; E2E desktop Chrome, Edge, dan constrained-heap 512 MB lulus. QA Firefox, Safari/iOS, Android nyata, dan screen reader/zoom 200% masih terbuka (lihat §6).
+**Status:** audit dependency/lisensi dan review keamanan selesai; E2E desktop Chrome, Edge, dan constrained-heap 512 MB lulus; `firebase-tools@16.0.1` aktif dengan Java 25. QA Firefox, Safari/iOS, Android nyata, dan screen reader/zoom 200% masih terbuka (lihat §6).
 
 ## 1. Audit dependency & kerentanan
 
@@ -21,21 +21,22 @@
 | `zod` | `^4.6.5` | `^4.6.7` | patch keamanan |
 | `@sentry/nextjs` | `^11.4.0` | `^11.28.0` | menutup advisory chain `glob`/`minimatch` |
 | `firebase-admin` | `^14.5.0` | `^14.7.0` | `@google-cloud/storage@8.4.0` memakai `gaxios@^7.1.4` yang aman |
-| `firebase-tools` (dev) | `^15.34.1` | `^15.40.0` | patch terakhir yang kompatibel dengan Java lokal |
+| `firebase-tools` (dev) | `^15.34.1` | `^16.0.1` | menutup advisory `tar` high; mewajibkan Java 25 |
 | override `@grpc/grpc-js` | — | `^1.14.7` | mengganti `1.9.16` nested milik Firebase 12 |
 | override `jose` | `^5.10.0` | `^5.10.0` | tetap dipertahankan |
 
 Catatan kompatibilitas:
 
-- `firebase-tools@16.0.1` sempat diuji dan menghapus advisory `tar` high, tetapi menolak berjalan dengan Java `21.0.12` (wajib Java 25). Karena emulator E2E membutuhkan Java lokal, dependency dikembalikan ke `15.40.0`; warning CLI tentang Java 25 dicatat sebagai utang upgrade saat runtime Java/CI siap.
+- `firebase-tools@16.0.1` mewajibkan Java 25 (Java 21 ditolak). JDK 25.0.5.1 (Microsoft Build of OpenJDK) dipasang user-local dan disetel sebagai `JAVA_HOME` user; `scripts/run-firebase-emulators.mjs` memprioritaskan `$JAVA_HOME/bin` saat `npm run test:e2e:auth` agar `java` di PATH sistem (JDK 21) tidak menang. Emulator Auth+Firestore dan seluruh E2E auth lulus dengan kombinasi ini.
 - `package-lock.json` diregenerasi dan `npm ls --depth=0` bersih (tidak ada paket invalid/missing). Beberapa advisory transitif non-breaking juga terselesaikan lewat `npm audit fix` (antara lain `cross-spawn`, `fast-xml-parser`, `re2js`, `source-map-js`, `semver`, `websocket-driver`, `ws`).
 
 ### 1.3 Hasil audit akhir
 
 - **Produksi (`npm audit --omit=dev`): 0 kerentanan** (0 critical/high/moderate/low).
-- **Penuh (`npm audit`): 14 kerentanan dev-only** — 13 moderate, 1 high, semuanya melalui `firebase-tools@15.40.0` dan tidak ikut ke bundle browser/runtime produksi:
-  `tar` (high), `@google-cloud/pubsub`, `@opentelemetry/core`, `archiver`, `archiver-utils`, `exegesis`, `gaxios`, `glob`, `google-gax`, `minimatch`, `rimraf`, `uuid`, `zip-stream`, `firebase-tools`.
-- `npm audit fix` tanpa `--force` tidak mengubah apa pun untuk sisa temuan ini; `--force` akan memasang `firebase-tools@16` (butuh Java 25). Mitigasi: hanya jalankan tooling emulator di mesin developer/CI tepercaya, dan upgrade ke `firebase-tools@16+` setelah Java 25 tersedia.
+- **Penuh (`npm audit`): 0 high/critical; 7 kerentanan moderate dev-only** melalui `firebase-tools@16.0.1` (tidak ikut ke bundle browser/runtime produksi):
+  `archiver`, `archiver-utils`, `exegesis`, `glob`, `minimatch`, `zip-stream`, `firebase-tools`.
+  Sisa utama adalah `glob@10.5.0` dan `minimatch@9.0.9` (dipakai `archiver-utils`/`exegesis` di rantai dev `firebase-tools`; advisories glob/minimatch CWE-400/CWE-20/CWE-116); `npm audit fix --force` hanya menawarkan downgrade ke `firebase-tools@13.11.2` (tidak aman untuk fitur saat ini), jadi tidak diterapkan. Mitigasi: tooling emulator hanya dijalankan di mesin developer/CI tepercaya.
+- Sejak update 2026-12-19, tidak ada lagi advisory `tar` high; `firebase-tools@16.0.1` sudah dipakai untuk emulator E2E dan seed.
 
 ### 1.4 Lisensi
 
@@ -69,14 +70,18 @@ Catatan kompatibilitas:
 | `npx tsc --noEmit --incremental false` | lulus |
 | `npm run lint` (ESLint penuh) | lulus |
 | `npm run test:unit` | **1228/1228 lulus** |
+| `npx tsc --noEmit --incremental false`, ESLint file berubah | lulus |
 | Targeted unit tools + `csp-report` + `admin-p1` | **73/73 lulus** |
 | `npm run build` (Next 16.5.3, webpack) | lulus; warning circular chunk webpack dan log Next yang sudah diketahui |
 | `npm audit --omit=dev` | **0 kerentanan** |
+| `npm audit` (penuh) | 0 high/critical; **7 moderate dev-only** (`firebase-tools@16.0.1` chain) |
+| Emulator Auth+Firestore + seed (`firebase-tools@16.0.1`, OpenJDK 25.0.5.1) | lulus |
 | E2E Auth Emulator — Chrome 159.0.8154.108 (channel `chrome`) | **26/26 lulus** |
 | E2E Auth Emulator — Edge 159.0.4402.55 (channel `msedge`) | **26/26 lulus** |
 | E2E Auth Emulator — Chrome 159.0.8154.108 constrained heap 512 MB | **26/26 lulus** |
+| E2E via `npm run test:e2e:auth` (firebase-tools 16.0.1 + Java 25, `E2E_CHANNEL=chrome`) | **26/26 lulus** |
 
-Catatan setup E2E lokal: build harus dibuat dengan env emulator (variabel `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, `FIRESTORE_EMULATOR_HOST`) agar `NEXT_PUBLIC_*` ter-inline saat build; config sementara `playwright.auth.local.config.ts` memakai `channel` sistem dan melewati build ulang. Config sementara dihapus setelah QA.
+Catatan setup E2E lokal: `firebase-tools@16.0.1` wajib Java 25+; `JAVA_HOME` user diarahkan ke OpenJDK 25.0.5.1 dan `scripts/run-firebase-emulators.mjs` (dipanggil `npm run test:e2e:auth`) memprioritaskan `$JAVA_HOME/bin` agar tidak memakai JDK 21 di PATH sistem. `playwright.auth.config.ts` menerima `E2E_CHANNEL` opsional untuk browser sistem; config sementara `playwright.auth.local.config.ts` dihapus setelah QA. Build E2E tetap harus dibuat dengan env emulator (variabel `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, `FIRESTORE_EMULATOR_HOST`) agar `NEXT_PUBLIC_*` ter-inline saat build.
 
 Low-memory diuji dengan `--js-flags=--max-old-space-size=512` pada Chrome sistem. Ini smoke test batas heap V8, bukan benchmark perangkat mobile nyata (memori native/WASM dan GPU tidak dibatasi oleh flag tersebut).
 
@@ -87,11 +92,12 @@ Low-memory diuji dengan `--js-flags=--max-old-space-size=512` pada Chrome sistem
 3. **CSP belum sadar WASM** → `'wasm-unsafe-eval'` ditambahkan ke policy report-only dengan regression test, tanpa `'unsafe-eval'`.
 4. **QA lintas browser desktop** → Chrome dan Edge sama-sama lulus seluruh 26 test E2E, termasuk Formatter, PDF Render Studio, PDF Composer, batch gambar, ZIP, auth, dan RBAC.
 5. **Uji memori rendah** → seluruh suite E2E lulus pada heap V8 512 MB.
+6. **Dev dependency `firebase-tools` tertahan di 15.40.0 (14 advisory, termasuk `tar` high)** → upgrade ke `firebase-tools@16.0.1` + JDK 25 dengan wrapper `JAVA_HOME`; advisory high hilang, tersisa 7 moderate dev-only, dan emulator/E2E tetap lulus.
 
 ## 6. Sisa QA / tindak lanjut (belum diklaim selesai)
 
 - **Firefox desktop, Safari macOS/iOS, dan Android Chrome nyata**: belum dijalankan; tidak ada browser sistem Firefox/Safari di mesin lokal dan unduhan browser Playwright tidak tersedia/timeout. Perlu QA manual atau CI lintas browser saat environment tersedia (checklist §7.3 planning: canvas/clipboard/download/ZIP, picker gambar, PDF worker, AVIF fallback, cleanup memori, multi-file picker mobile).
 - **Screen reader nyata, zoom 200%, dan keyboard-only menyeluruh**: drawer/keyboard sudah tercakup E2E; pemeriksaan pembaca layar dan zoom 200% tetap manual.
 - **Enforce CSP penuh**: pindahkan `REPORT_ONLY_CSP` menjadi header enforce setelah nonce/hash dan verifikasi origin runtime selesai; sampai itu, policy hanya report-only.
-- **Upgrade `firebase-tools` ke 16+**: lakukan saat Java 25 tersedia di lokal/CI untuk menutup 14 advisory dev-only (`tar` high + 13 moderate).
+- **Advisory dev-only sisa `glob`/`minimatch` di `firebase-tools@16.0.1`**: pantau rilis `firebase-tools` berikutnya yang menaikkan `glob`/`minimatch`; jangan pakai `npm audit fix --force` karena hanya downgrade ke `13.11.2`.
 - **Review legal lisensi**: konfirmasi kewajiban LGPL untuk binary libvips jika server artifact didistribusikan, dan FSL untuk CLI Sentry build-time.
