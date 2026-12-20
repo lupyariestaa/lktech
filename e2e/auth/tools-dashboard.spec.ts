@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import { PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { E2E_ACCOUNTS } from "../../scripts/emulator-fixtures";
+import { collectA11yReport, expectA11yClean } from "../helpers/a11y";
 
 type BrowserStorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
@@ -328,6 +329,63 @@ test("drawer menjaga relasi ARIA dan ditutup oleh Escape dengan pemulihan fokus"
   await expect(
     page.getByRole("button", { name: "Buka menu tools" }),
   ).not.toHaveAttribute("aria-controls");
+});
+
+test("workspace 320px bebas overflow, satu skip link ke #konten, dan kontrol berlabel", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 900 });
+  const routes: Array<[string, string]> = [
+    ["/tools/ruang", "Ruang tools"],
+    ["/tools/color-picker", "Color Studio"],
+    ["/tools/image-to-webp", "Gambar ke WebP"],
+    ["/tools/webp-to-image", "WebP ke Gambar"],
+    ["/tools/image-to-pdf", "Gambar ke PDF"],
+    ["/tools/pdf-to-image", "PDF ke Gambar"],
+    ["/tools/text-formatter", "Formatter Teks"],
+  ];
+
+  for (const [path, heading] of routes) {
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
+    const report = await collectA11yReport(page);
+    expectA11yClean(report, `320px ${path}`);
+  }
+});
+
+test("PDF Render Studio: label Rentang terhubung ke input tanpa tombol bersarang", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto("/tools/pdf-to-image");
+  await expect(
+    page.getByRole("heading", { name: "PDF ke Gambar", exact: true }),
+  ).toBeVisible();
+
+  const fixture = await pdfFixtureBytes(3);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "laporan.pdf",
+    mimeType: "application/pdf",
+    buffer: fixture,
+  });
+  await expect(page.getByRole("heading", { name: "Pilih halaman" })).toBeVisible(
+    { timeout: 30_000 },
+  );
+
+  const rangeInput = page.getByLabel("Rentang", { exact: true });
+  await expect(rangeInput).toBeVisible();
+  await rangeInput.fill("2");
+  await page.getByRole("button", { name: "Pakai" }).click();
+  await expect(page.getByText("1 dari 3")).toBeVisible();
+
+  const nestedButtons = await page
+    .locator("label")
+    .filter({ has: page.getByRole("button", { name: "Pakai" }) })
+    .count();
+  expect(nestedButtons).toBe(0);
 });
 
 test("logout mengakhiri sesi dan mengembalikan guard login", async ({ page }) => {

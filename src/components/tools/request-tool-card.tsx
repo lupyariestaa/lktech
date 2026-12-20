@@ -20,7 +20,7 @@ export function RequestToolCard() {
       </p>
       <Link
         href="/kontak"
-        className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+        className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
       >
         Usulkan tool
         <ArrowRight className="h-4 w-4" aria-hidden="true" />

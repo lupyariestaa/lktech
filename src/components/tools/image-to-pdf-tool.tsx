@@ -755,7 +755,7 @@ export function ImageToPdfTool() {
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span
                     aria-hidden
-                    className="hidden cursor-grab text-slate-400 active:cursor-grabbing sm:block"
+                    className="hidden cursor-grab text-slate-500 active:cursor-grabbing sm:block"
                   >
                     <GripVertical className="h-4 w-4" />
                   </span>
@@ -835,7 +835,7 @@ export function ImageToPdfTool() {
                   clearResult();
                 }}
                 disabled={working}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
               >
                 {PAGE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -859,7 +859,7 @@ export function ImageToPdfTool() {
                   clearResult();
                 }}
                 disabled={working || pageMode === "fit"}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
               >
                 {ORIENTATION_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -893,7 +893,7 @@ export function ImageToPdfTool() {
                   clearResult();
                 }}
                 disabled={working || pageMode === "fit"}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
               >
                 {PDF_IMAGES_PER_PAGE_OPTIONS.map((value) => (
                   <option key={value} value={value}>
@@ -954,7 +954,7 @@ export function ImageToPdfTool() {
                       clearResult();
                     }}
                     className={cn(
-                      "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed",
+                      "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed",
                       fitMode === opt.value
                         ? "border-primary bg-primary-50 font-semibold text-primary"
                         : "border-slate-200 text-secondary hover:border-primary/40",
@@ -1003,7 +1003,7 @@ export function ImageToPdfTool() {
                     clearResult();
                   }}
                   className={cn(
-                    "h-9 w-32 rounded-lg border px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none",
+                    "h-9 w-32 rounded-lg border px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary focus:outline-none",
                     backgroundValid ? "border-slate-200" : "border-rose-300",
                   )}
                 />
@@ -1039,7 +1039,7 @@ export function ImageToPdfTool() {
                     setTitle(e.target.value);
                     clearResult();
                   }}
-                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
                 />
                 <input
                   type="text"
@@ -1052,7 +1052,7 @@ export function ImageToPdfTool() {
                     setAuthor(e.target.value);
                     clearResult();
                   }}
-                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
                 />
               </div>
               <label className="mt-1 flex items-center gap-2 text-xs text-secondary">
@@ -1179,7 +1179,7 @@ function IconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
+      className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40"
     >
       {children}
     </button>

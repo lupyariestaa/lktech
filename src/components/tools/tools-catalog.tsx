@@ -183,7 +183,7 @@ export function ToolsCatalog() {
             Cari tool
           </label>
           <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500"
             aria-hidden="true"
           />
           <input
@@ -194,19 +194,19 @@ export function ToolsCatalog() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari tool… (tekan /)"
             autoComplete="off"
-            className="h-11 w-full rounded-full border border-slate-200 bg-white pr-12 pl-10 text-sm text-secondary placeholder:text-slate-400 focus:border-primary/40 focus:ring-2 focus:ring-primary/20 focus:outline-none"
+            className="h-11 w-full rounded-full border border-slate-200 bg-white pr-12 pl-10 text-sm text-secondary placeholder:text-slate-500 focus:border-primary/40 focus:ring-2 focus:ring-primary focus:outline-none"
           />
           {q ? (
             <button
               type="button"
               onClick={() => setQ("")}
               aria-label="Hapus pencarian"
-              className="absolute top-1/2 right-2.5 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+              className="absolute top-1/2 right-2.5 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ) : (
-            <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-md border border-slate-200 bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+            <kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-md border border-slate-200 bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
               /
             </kbd>
           )}
@@ -225,14 +225,14 @@ export function ToolsCatalog() {
                 aria-pressed={category === tab.id}
                 onClick={() => selectCategory(tab.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
                   category === tab.id
                     ? "bg-primary-50 text-primary"
                     : "text-slate-500 hover:text-secondary",
                 )}
               >
                 {tab.label}
-                <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-500">
+                <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">
                   {tab.count}
                 </span>
               </button>
@@ -248,7 +248,7 @@ export function ToolsCatalog() {
               trackFilter({ q, category }, next);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+              "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
               favoritesOnly
                 ? "border-amber-200 bg-amber-50 text-amber-700"
                 : "border-slate-200 bg-white text-slate-500 hover:text-secondary",
@@ -259,7 +259,7 @@ export function ToolsCatalog() {
               aria-hidden="true"
             />
             Favorit
-            <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-500">
+            <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">
               {favorites.length}
             </span>
           </button>
@@ -276,7 +276,7 @@ export function ToolsCatalog() {
         <Link
           href="/kontak"
           onClick={() => trackToolsEmptyStateAction({ action: "request" })}
-          className="text-xs font-semibold text-primary transition-colors hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+          className="text-xs font-semibold text-primary transition-colors hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
         >
           Usulkan tool →
         </Link>
@@ -284,7 +284,7 @@ export function ToolsCatalog() {
 
       {visible.length === 0 ? (
         <div className="mt-6 rounded-3xl border border-dashed border-slate-200 bg-surface py-16 text-center">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-500 shadow-sm">
             {favoritesOnly ? (
               <Star className="h-6 w-6" aria-hidden="true" />
             ) : (
@@ -307,7 +307,7 @@ export function ToolsCatalog() {
             <button
               type="button"
               onClick={resetFilters}
-              className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+              className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-dark focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             >
               Tampilkan semua tool
             </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Check, ClipboardCopy, Paintbrush, WandSparkles } from "lucide-react";
 import { trackToolsDemo } from "@/lib/analytics";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,11 @@ const SAMPLE_JSON =
 const MAX_DEMO_CHARS = 20_000;
 
 type DemoMode = "warna" | "teks";
+
+const DEMO_TABS = [
+  { id: "warna", label: "Warna", icon: Paintbrush },
+  { id: "teks", label: "Teks", icon: WandSparkles },
+] as const;
 
 /** Nama event analytics memakai bahasa Inggris singkat. */
 function analyticsDemo(mode: DemoMode): "color" | "text" {
@@ -31,6 +36,7 @@ export function ToolsDemo() {
   const [output, setOutput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const announce = (message: string) => {
     setStatus(message);
@@ -72,6 +78,28 @@ export function ToolsDemo() {
     trackToolsDemo({ demo: analyticsDemo(next), action: "open" });
   };
 
+  const handleTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    current: DemoMode,
+  ) => {
+    const currentIndex = DEMO_TABS.findIndex((tab) => tab.id === current);
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % DEMO_TABS.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + DEMO_TABS.length) % DEMO_TABS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = DEMO_TABS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = DEMO_TABS[nextIndex].id;
+    if (next !== mode) switchMode(next);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   return (
     <div className="flex h-full flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -92,24 +120,25 @@ export function ToolsDemo() {
       <div
         role="tablist"
         aria-label="Pilih demo"
+        aria-orientation="horizontal"
         className="mt-5 flex gap-1 rounded-full border border-slate-200 bg-surface p-1"
       >
-        {(
-          [
-            { id: "warna", label: "Warna", icon: Paintbrush },
-            { id: "teks", label: "Teks", icon: WandSparkles },
-          ] as const
-        ).map((tab) => (
+        {DEMO_TABS.map((tab, index) => (
           <button
             key={tab.id}
+            ref={(node) => {
+              tabRefs.current[index] = node;
+            }}
             type="button"
             role="tab"
             id={`${uid}-tab-${tab.id}`}
             aria-selected={mode === tab.id}
             aria-controls={`${uid}-panel-${tab.id}`}
+            tabIndex={mode === tab.id ? 0 : -1}
             onClick={() => switchMode(tab.id)}
+            onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
             className={cn(
-              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+              "inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
               mode === tab.id
                 ? "bg-white text-primary shadow-sm"
                 : "text-slate-500 hover:text-secondary",
@@ -121,13 +150,16 @@ export function ToolsDemo() {
         ))}
       </div>
 
-      {mode === "warna" ? (
-        <div
-          role="tabpanel"
-          id={`${uid}-panel-warna`}
-          aria-labelledby={`${uid}-tab-warna`}
-          className="mt-5 flex flex-1 flex-col"
-        >
+      <div
+        role="tabpanel"
+        id={`${uid}-panel-warna`}
+        aria-labelledby={`${uid}-tab-warna`}
+        hidden={mode !== "warna"}
+        className={cn(
+          "mt-5 flex-1 flex-col",
+          mode === "warna" ? "flex" : "hidden",
+        )}
+      >
           <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-surface p-4">
             <label className="flex items-center gap-3">
               <span className="sr-only">Pilih warna</span>
@@ -167,14 +199,18 @@ export function ToolsDemo() {
               Pratinjau
             </span>
           </div>
-        </div>
-      ) : (
-        <div
-          role="tabpanel"
-          id={`${uid}-panel-teks`}
-          aria-labelledby={`${uid}-tab-teks`}
-          className="mt-5 flex flex-1 flex-col"
-        >
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`${uid}-panel-teks`}
+        aria-labelledby={`${uid}-tab-teks`}
+        hidden={mode !== "teks"}
+        className={cn(
+          "mt-5 flex-1 flex-col",
+          mode === "teks" ? "flex" : "hidden",
+        )}
+      >
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-semibold text-secondary">
               Tempel JSON
@@ -190,7 +226,7 @@ export function ToolsDemo() {
               maxLength={MAX_DEMO_CHARS}
               rows={4}
               spellCheck={false}
-              className="w-full resize-y rounded-2xl border border-slate-200 bg-surface p-3 font-mono text-xs leading-relaxed text-secondary focus:border-primary/40 focus:ring-2 focus:ring-primary/20 focus:outline-none"
+              className="w-full resize-y rounded-2xl border border-slate-200 bg-surface p-3 font-mono text-xs leading-relaxed text-secondary focus:border-primary/40 focus:ring-2 focus:ring-primary focus:outline-none"
             />
           </label>
 
@@ -230,8 +266,7 @@ export function ToolsDemo() {
               {output}
             </pre>
           )}
-        </div>
-      )}
+      </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
         <p className="text-[11px] leading-relaxed text-muted">

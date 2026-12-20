@@ -30,7 +30,7 @@ export function ToolsHero() {
             <Link href="/" className="transition-colors hover:text-primary">
               Beranda
             </Link>
-            <span className="text-slate-300">/</span>
+            <span className="text-slate-500" aria-hidden="true">/</span>
             <span className="text-secondary">Tools</span>
           </nav>
 
@@ -78,7 +78,7 @@ export function ToolsHero() {
             </li>
           </ul>
 
-          <p className="mt-4 text-xs font-semibold text-slate-400">
+          <p className="mt-4 text-xs font-semibold text-slate-500">
             {AVAILABLE} tool siap dipakai · 4 kategori · tanpa instalasi
           </p>
         </div>

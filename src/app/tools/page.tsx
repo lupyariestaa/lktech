@@ -111,7 +111,7 @@ export default function ToolsLandingPage() {
       />
 
       <Navbar />
-      <main id="konten">
+      <main id="konten" tabIndex={-1}>
         <ToolsHero />
         <ToolsIntentGrid />
 

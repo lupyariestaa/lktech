@@ -81,14 +81,14 @@ export function ToolsShowcase() {
                 aria-pressed={category === tab.id}
                 onClick={() => selectCategory(tab.id)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
                   category === tab.id
                     ? "bg-primary-50 text-primary"
                     : "text-slate-500 hover:text-secondary",
                 )}
               >
                 {tab.label}
-                <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-500">
+                <span className="rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">
                   {tab.count}
                 </span>
               </button>
@@ -105,7 +105,7 @@ export function ToolsShowcase() {
 
         {visible.length === 0 ? (
           <div className="mt-8 rounded-3xl border border-dashed border-slate-200 bg-surface py-14 text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-500 shadow-sm">
               <Star className="h-6 w-6" aria-hidden="true" />
             </span>
             <p className="mt-4 text-sm font-semibold text-secondary">

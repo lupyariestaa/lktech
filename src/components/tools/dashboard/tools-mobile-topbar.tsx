@@ -21,14 +21,14 @@ export function ToolsMobileTopbar({
         aria-label="Buka menu tools"
         aria-expanded={drawerOpen}
         aria-controls={drawerOpen ? "tools-drawer" : undefined}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-secondary transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-secondary transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
       >
         <Menu className="h-5 w-5" aria-hidden="true" />
       </button>
 
       <Link
         href="/tools/ruang"
-        className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+        className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
         aria-label="LKTech Tools — ruang tools"
       >
         <Logo href={null} variant="mark" height={26} />
@@ -40,7 +40,7 @@ export function ToolsMobileTopbar({
       <Link
         href="/akun"
         aria-label="Buka akun saya"
-        className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-secondary transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+        className="ml-auto grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-secondary transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
       >
         <UserRound className="h-4 w-4" aria-hidden="true" />
       </Link>

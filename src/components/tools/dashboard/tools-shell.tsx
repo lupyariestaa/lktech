@@ -92,13 +92,6 @@ export function ToolsShell({ children }: { children: React.ReactNode }) {
     <div
       className={`min-h-dvh bg-surface lg:grid ${sidebarCollapsed ? "lg:grid-cols-[76px_minmax(0,1fr)]" : "lg:grid-cols-[264px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)]"}`}
     >
-      <a
-        href="#tools-main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none"
-      >
-        Lewati ke konten
-      </a>
-
       <aside
         aria-label="Sidebar LKTech Tools"
         className={`sticky top-0 hidden h-dvh border-r border-slate-200 bg-white transition-[width] duration-200 lg:block ${sidebarCollapsed ? "w-[76px]" : "w-full"}`}
@@ -123,7 +116,7 @@ export function ToolsShell({ children }: { children: React.ReactNode }) {
           onOpenDrawer={() => setDrawerOpen(true)}
         />
         <main
-          id="tools-main"
+          id="konten"
           tabIndex={-1}
           className="min-w-0 flex-1 focus:outline-none"
         >

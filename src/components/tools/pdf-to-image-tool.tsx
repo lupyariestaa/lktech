@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Pratinjau memakai object URL blob lokal. */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -87,6 +87,7 @@ export function PdfToImageTool() {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [zipping, setZipping] = useState(false);
   const [zip, setZip] = useState<ZipResult | null>(null);
+  const rangeInputId = useId();
 
   const docRef = useRef<PDFDocumentProxy | null>(null);
   const previewUrlsRef = useRef(new Set<string>());
@@ -463,14 +464,14 @@ export function PdfToImageTool() {
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
               <span className="text-xs font-semibold text-secondary">Format</span>
-              <select value={format} disabled={busy} onChange={(event) => { resetOutputForSetting(); setFormat(event.target.value as PdfRenderFormat); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none">
+              <select value={format} disabled={busy} onChange={(event) => { resetOutputForSetting(); setFormat(event.target.value as PdfRenderFormat); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none">
                 <option value="png">PNG — transparansi tidak dibutuhkan</option>
                 <option value="jpeg">JPG — kualitas 92%, latar putih</option>
               </select>
             </label>
             <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4">
               <span className="text-xs font-semibold text-secondary">Resolusi</span>
-              <select value={scale} disabled={busy} onChange={(event) => { resetOutputForSetting(); setScale(Number(event.target.value)); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none">
+              <select value={scale} disabled={busy} onChange={(event) => { resetOutputForSetting(); setScale(Number(event.target.value)); }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none">
                 {SCALE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
@@ -486,11 +487,11 @@ export function PdfToImageTool() {
             <button type="button" disabled={busy} onClick={() => setPages([])} className="rounded-full border border-slate-200 px-3 py-1.5 font-semibold text-slate-600 hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed">Bersihkan pilihan</button>
             <button type="button" disabled={busy} onClick={() => setPages(pageNumbersByParity(pageCount, "odd"))} className="rounded-full border border-slate-200 px-3 py-1.5 font-semibold text-slate-600 hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed">Halaman ganjil</button>
             <button type="button" disabled={busy} onClick={() => setPages(pageNumbersByParity(pageCount, "even"))} className="rounded-full border border-slate-200 px-3 py-1.5 font-semibold text-slate-600 hover:border-primary/40 hover:text-primary disabled:cursor-not-allowed">Halaman genap</button>
-            <label className="flex min-w-56 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary/30">
-              <span className="shrink-0 font-semibold text-slate-600">Rentang</span>
-              <input value={rangeInput} disabled={busy} onChange={(event) => setRangeInput(event.target.value)} placeholder="1-3,5 atau 8-" className="min-w-0 flex-1 bg-transparent text-secondary outline-none placeholder:text-slate-400" />
+            <div className="flex min-w-56 flex-1 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 focus-within:ring-2 focus-within:ring-primary">
+              <label htmlFor={rangeInputId} className="shrink-0 font-semibold text-slate-600">Rentang</label>
+              <input id={rangeInputId} value={rangeInput} disabled={busy} onChange={(event) => setRangeInput(event.target.value)} placeholder="1-3,5 atau 8-" className="min-w-0 flex-1 bg-transparent text-secondary outline-none placeholder:text-slate-500" />
               <button type="button" disabled={busy} onClick={applyRange} className="font-semibold text-primary disabled:cursor-not-allowed">Pakai</button>
-            </label>
+            </div>
           </div>
         </section>
       )}
@@ -504,7 +505,7 @@ export function PdfToImageTool() {
           <ul aria-label="Pratinjau halaman PDF" className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {previews.map((preview) => {
               const selected = selectedSet.has(preview.page);
-              return <li key={preview.page}><button type="button" aria-pressed={selected} disabled={busy} onClick={() => togglePage(preview.page)} className={`group w-full overflow-hidden rounded-2xl border text-left transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:cursor-not-allowed ${selected ? "border-primary bg-primary-50" : "border-slate-200 bg-white hover:border-primary/40"}`}>
+              return <li key={preview.page}><button type="button" aria-pressed={selected} disabled={busy} onClick={() => togglePage(preview.page)} className={`group w-full overflow-hidden rounded-2xl border text-left transition-colors focus:outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed ${selected ? "border-primary bg-primary-50" : "border-slate-200 bg-white hover:border-primary/40"}`}>
                 <span className="grid h-32 place-items-center overflow-hidden bg-slate-50 p-2 sm:h-36">{/* Object URL lokal; Next Image tidak menangani blob URL. */}<img src={preview.url} alt={`Pratinjau halaman ${preview.page}`} className="h-full w-full object-contain" /></span>
                 <span className="flex items-center justify-between px-3 py-2 text-xs font-semibold text-secondary"><span>Hal. {preview.page}</span><span className={selected ? "text-primary" : "text-muted"}>{selected ? "Dipilih" : "Pilih"}</span></span>
               </button></li>;

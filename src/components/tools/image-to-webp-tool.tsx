@@ -592,7 +592,7 @@ export function ImageToWebpTool() {
                     aria-pressed={preset === item.id}
                     onClick={() => updatePreset(item)}
                     className={cn(
-                      "rounded-2xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                      "rounded-2xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
                       preset === item.id
                         ? "border-primary bg-primary-50 text-primary"
                         : "border-slate-200 text-secondary hover:border-primary/40",
@@ -640,7 +640,7 @@ export function ImageToWebpTool() {
                     setMaxDim(Number(event.target.value));
                     setPreset("manual");
                   }}
-                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none disabled:cursor-not-allowed"
                 >
                   {MAX_DIM_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -662,7 +662,7 @@ export function ImageToWebpTool() {
                     resetResults();
                     setRatio(event.target.value as OutputRatio);
                   }}
-                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none disabled:cursor-not-allowed"
                 >
                   {OUTPUT_RATIOS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -689,7 +689,7 @@ export function ImageToWebpTool() {
                         setFitMode(opt.value);
                       }}
                       className={cn(
-                        "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed",
+                        "rounded-xl border p-2.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed",
                         fitMode === opt.value
                           ? "border-primary bg-primary-50 font-semibold text-primary"
                           : "border-slate-200 text-secondary hover:border-primary/40",
@@ -719,7 +719,7 @@ export function ImageToWebpTool() {
                     <label
                       key={opt.value}
                       className={cn(
-                        "flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-xs transition-colors focus-within:ring-2 focus-within:ring-primary/40",
+                        "flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 text-xs transition-colors focus-within:ring-2 focus-within:ring-primary",
                         bgMode === opt.value
                           ? "border-primary bg-primary-50 font-semibold text-primary"
                           : "border-slate-200 text-secondary hover:border-primary/40",
@@ -767,7 +767,7 @@ export function ImageToWebpTool() {
                         setBgColor(e.target.value);
                       }}
                       placeholder="#ffffff"
-                      className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none disabled:cursor-not-allowed"
+                      className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 font-mono text-sm text-secondary focus:ring-2 focus:ring-primary focus:outline-none disabled:cursor-not-allowed"
                       aria-label="Kode warna latar hex"
                     />
                     {!isValidHexColor(bgColor) && (
@@ -921,7 +921,7 @@ export function ImageToWebpTool() {
                       onClick={() => removeItem(item.id)}
                       disabled={running || zipping}
                       aria-label={`Hapus ${item.file.name} dari antrean`}
-                      className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-rose-300 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                      className="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-rose-300 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>

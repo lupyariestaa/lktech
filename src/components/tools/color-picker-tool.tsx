@@ -320,7 +320,7 @@ export function ColorPickerTool() {
               tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.id)}
               className={cn(
-                "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
                 active ? "bg-primary text-white" : "text-slate-600 hover:bg-surface hover:text-primary",
               )}
             >
@@ -389,7 +389,7 @@ export function ColorPickerTool() {
                     ref={imageCanvasRef}
                     onClick={sampleImage}
                     onKeyDown={onCanvasKeyDown}
-                    className="block max-h-[480px] w-full cursor-crosshair rounded-xl bg-white object-contain focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+                    className="block max-h-[480px] w-full cursor-crosshair rounded-xl bg-white object-contain focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
                     aria-label="Pratinjau gambar. Klik untuk mengambil warna pada titik tersebut. Pengguna keyboard: gunakan tombol panah untuk memindahkan titik sampel, lalu Enter atau Spasi untuk mengambil warna."
                     role="img"
                     tabIndex={0}
@@ -459,7 +459,7 @@ export function ColorPickerTool() {
             <div className="p-4">
               <div className="flex flex-wrap gap-2">
                 {PRESETS.map((preset) => (
-                  <button key={preset.name} type="button" onClick={() => setColor(preset.rgb)} aria-label={`Pilih warna ${preset.name}`} title={preset.name} className={cn("h-8 w-8 rounded-full border transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none", rgbToHex(preset.rgb) === hex ? "border-primary ring-2 ring-primary/30" : "border-slate-200")} style={{ backgroundColor: rgbToHex(preset.rgb) }} />
+                  <button key={preset.name} type="button" onClick={() => setColor(preset.rgb)} aria-label={`Pilih warna ${preset.name}`} title={preset.name} className={cn("h-8 w-8 rounded-full border transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none", rgbToHex(preset.rgb) === hex ? "border-primary ring-2 ring-primary/30" : "border-slate-200")} style={{ backgroundColor: rgbToHex(preset.rgb) }} />
                 ))}
               </div>
               <div className="mt-4 grid gap-2">
@@ -481,7 +481,7 @@ export function ColorPickerTool() {
                 <ul className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6 xl:grid-cols-4">
                   {palette.map((item) => (
                     <li key={item.id}>
-                      <button type="button" onClick={() => setColor(item.rgb, item.alpha)} title={rgbaToHex(item.rgb, item.alpha)} aria-label={`Pilih ${rgbaToHex(item.rgb, item.alpha)} dari palet`} className="group w-full focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none">
+                      <button type="button" onClick={() => setColor(item.rgb, item.alpha)} title={rgbaToHex(item.rgb, item.alpha)} aria-label={`Pilih ${rgbaToHex(item.rgb, item.alpha)} dari palet`} className="group w-full focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
                         <span className="block aspect-square rounded-xl border border-slate-200 shadow-sm transition-transform group-hover:-translate-y-0.5" style={{ backgroundColor: colorCss(item.rgb, item.alpha) }} />
                         <span className="mt-1 block truncate font-mono text-[10px] text-muted">{rgbaToHex(item.rgb, item.alpha)}</span>
                       </button>
@@ -499,7 +499,7 @@ export function ColorPickerTool() {
           <section className="rounded-3xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" /><h2 className="text-sm font-bold text-secondary">Variasi warna aktif</h2></div>
             <div className="mt-4 grid grid-cols-5 overflow-hidden rounded-xl border border-slate-200">
-              {scale.map((item, index) => <button key={`${rgbToHex(item)}-${index}`} type="button" aria-label={`Pilih variasi ${rgbToHex(item)}`} title={rgbToHex(item)} onClick={() => setColor(item)} className="h-12 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none" style={{ backgroundColor: rgbToHex(item) }} />)}
+              {scale.map((item, index) => <button key={`${rgbToHex(item)}-${index}`} type="button" aria-label={`Pilih variasi ${rgbToHex(item)}`} title={rgbToHex(item)} onClick={() => setColor(item)} className="h-12 transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none" style={{ backgroundColor: rgbToHex(item) }} />)}
             </div>
           </section>
         </aside>
@@ -520,7 +520,7 @@ function ColorControls({ rgb, alpha, hex, hexDraft, hexInvalid, textColor, onHex
     </div>
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3"><input type="color" value={hex} onChange={(event) => { const parsed = parseHex(event.target.value); if (parsed) onColor(parsed.rgb); }} aria-label="Pilih warna visual" className="h-10 w-12 cursor-pointer rounded-lg border border-slate-200 bg-white p-0.5" /><span className="flex items-center gap-1.5 text-xs font-semibold text-secondary"><Pipette className="h-3.5 w-3.5 text-primary" />Pemilih warna</span></label>
-      <label className="flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-3"><span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Kode HEX</span><input type="text" value={hexDraft ?? hex} onChange={(event) => onHexInput(event.target.value)} onBlur={onHexBlur} spellCheck={false} autoComplete="off" aria-label="Kode warna HEX" aria-invalid={hexInvalid} className={cn("w-full bg-transparent font-mono text-sm font-semibold text-secondary uppercase focus:outline-none", hexInvalid && "text-rose-500")} /></label>
+      <label className="flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-3 focus-within:ring-2 focus-within:ring-primary"><span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Kode HEX</span><input type="text" value={hexDraft ?? hex} onChange={(event) => onHexInput(event.target.value)} onBlur={onHexBlur} spellCheck={false} autoComplete="off" aria-label="Kode warna HEX" aria-invalid={hexInvalid} className={cn("w-full bg-transparent font-mono text-sm font-semibold text-secondary uppercase focus:outline-none", hexInvalid && "text-rose-500")} /></label>
     </div>
     <label className="flex flex-col gap-2 rounded-2xl border border-slate-200 p-4"><span className="flex items-center justify-between text-xs font-semibold text-secondary">Kepekatan (alfa)<span className="font-mono text-muted">{roundAlpha(alpha)}</span></span><input type="range" min={0} max={1} step={0.01} value={alpha} onChange={(event) => onAlpha(Number(event.target.value))} aria-label="Atur kepekatan warna" className="h-2 w-full cursor-pointer accent-primary" /></label>
     <Button className="self-start" onClick={onAddPalette}><Palette className="h-4 w-4" /> Tambahkan ke palet</Button>
@@ -532,7 +532,7 @@ function ColorInput({ label, value, onChange }: { label: string; value: string; 
 }
 
 function CopyRow({ id, label, value, copied, onCopy }: { id: string; label: string; value: string; copied: boolean; onCopy: (id: string, value: string) => void }) {
-  return <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2.5"><div className="min-w-0"><p className="text-[10px] font-semibold tracking-wide text-muted uppercase">{label}</p><p className="truncate font-mono text-xs text-secondary">{value}</p></div><button type="button" onClick={() => onCopy(id, value)} aria-label={`Salin nilai ${label}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none">{copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}</button></div>;
+  return <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2.5"><div className="min-w-0"><p className="text-[10px] font-semibold tracking-wide text-muted uppercase">{label}</p><p className="truncate font-mono text-xs text-secondary">{value}</p></div><button type="button" onClick={() => onCopy(id, value)} aria-label={`Salin nilai ${label}`} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-primary/40 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">{copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}</button></div>;
 }
 
 function Metric({ label, value, pass }: { label: string; value: string; pass: boolean }) {

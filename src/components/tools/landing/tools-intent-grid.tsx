@@ -50,7 +50,7 @@ export function ToolsIntentGrid() {
                   onClick={() =>
                     trackToolsIntent({ tool: tool.slug, intent: intent.id })
                   }
-                  className="group relative flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg hover:shadow-slate-900/5 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:outline-none"
+                  className="group relative flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg hover:shadow-slate-900/5 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:outline-none"
                 >
                   <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-50 text-primary">
                     <ToolIcon name={tool.icon} className="h-5 w-5" />
@@ -68,12 +68,12 @@ export function ToolsIntentGrid() {
                   </p>
 
                   <span className="mt-auto flex items-center justify-between gap-2 pt-5">
-                    <span className="text-[11px] font-medium text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-500">
                       {tool.name}
                     </span>
                     {!loggedIn && (
                       <Lock
-                        className="h-3 w-3 text-slate-300"
+                        className="h-3 w-3 text-slate-500"
                         aria-label="Perlu masuk"
                       />
                     )}

@@ -285,7 +285,7 @@ Memperluas tool WebP yang sudah dirilis menjadi konverter batch yang tetap ketat
 
 Sudah tersedia: hingga 20 gambar lokal dengan preflight signature/dimensi, urutan naik/turun + **drag-and-drop**, thumbnail, **pilihan banyak item untuk putar/hapus massal**, **rotasi 90° per gambar**, **1/2/4 gambar per halaman** (grid menyesuaikan orientasi), ukuran halaman A4/Letter/**Legal**/ukuran gambar, orientasi potret/lanskap/otomatis, margin, **warna latar halaman**, mode **contain/cover** per sel, metadata opsional (judul/penulis), **halaman sampul**, nomor halaman, ringkasan jumlah halaman + **perkiraan kasar ukuran keluaran**, serta verifikasi signature `%PDF-` sebelum unduhan.
 
-Catatan (2026-12-18): QA desktop Chrome/Edge dan constrained-heap 512 MB sudah lulus E2E; sisa Firefox/Safari/iOS/Android nyata dan screen reader/zoom 200% — lihat `docs/2026-12-18-audit-hardening-lktech-tools.md`.
+Catatan (2026-12-20): QA desktop Chrome/Edge dan constrained-heap 512 MB sudah lulus E2E; regresi a11y/reflow 320/640 CSS px, keyboard/ARIA, dan reduced motion juga lulus otomatis. Sisa Firefox/Safari/iOS/Android nyata serta screen reader nyata/zoom 200% manual — lihat `docs/2026-12-18-audit-hardening-lktech-tools.md`.
 
 ### Kondisi awal
 
@@ -315,7 +315,7 @@ Tool ini sudah mendukung banyak gambar, urutan dasar, pilihan A4/Letter/fit, mar
 
 Sudah tersedia: satu PDF lokal hingga 25 MB, pemilih halaman lewat **pratinjau visual** (hingga 30 halaman), klik per halaman, pilih semua pratinjau, hapus pilihan, ganjil/genap, atau rentang; format PNG/JPG, preset resolusi web/standar/cetak, render **berurutan** satu halaman sekali, nama hasil zero-padded, status/dimensi/ukuran per halaman, ulangi halaman gagal, hentikan setelah halaman aktif, unduhan per hasil, dan **ZIP lokal**. MIME, magic signature, serta dimensi tiap hasil diverifikasi sebelum URL unduhan/ZIP dibuat. Semua URL object dan kanvas dibersihkan setelah dipakai.
 
-Catatan: PDF dengan lebih dari 30 halaman perlu diproses dalam beberapa rentang; QA desktop Chrome/Edge + constrained-heap 512 MB sudah lulus, sisa Firefox/Safari/iOS/Android nyata.
+Catatan: PDF dengan lebih dari 30 halaman perlu diproses dalam beberapa rentang; QA desktop Chrome/Edge + constrained-heap 512 MB serta regresi a11y/reflow 320/640 CSS px sudah lulus, sisa Firefox/Safari/iOS/Android nyata dan screen reader/zoom 200% manual.
 
 ### Tujuan
 
@@ -365,7 +365,7 @@ Sudah tersedia:
 - Modul Base64 (P2): encode teks UTF-8 ke Base64 standar dan decode ketat (alfabet, padding, bit kanonik, UTF-8 valid; spasi/baris baru diabaikan), meta byte masukan/keluaran, batas 1.500.000 byte; bukan enkripsi; ekspor `.txt`.
 - Batas 2 juta karakter ditampilkan dan input di atas batas ditolak jujur.
 
-QA desktop Chrome/Edge + constrained-heap 512 MB lulus (2026-12-18); sisa Firefox/Safari/iOS/Android nyata dan screen reader/zoom 200%.
+QA desktop Chrome/Edge + constrained-heap 512 MB serta regresi a11y/reflow 320/640 CSS px lulus (2026-12-20); sisa Firefox/Safari/iOS/Android nyata dan screen reader/zoom 200% manual.
 
 ### UX target
 
@@ -459,7 +459,7 @@ Tidak ada penambahan package sebelum spike memperlihatkan kebutuhan nyata, ukura
 | Firefox desktop | Canvas/clipboard/download/ZIP, picker gambar, PDF worker, error fallback. |
 | Safari macOS/iOS | File input, canvas, object URL, memory cleanup, AVIF/codec fallback, download behavior. |
 | Android Chrome | Multi-file picker, memory/batch, viewport kecil, ZIP download. |
-| Aksesibilitas | Keyboard-only, screen reader smoke, zoom 200%, reduced motion, error/status announcement. |
+| Aksesibilitas | Keyboard-only, screen reader smoke, zoom 200%, reduced motion, error/status announcement; baseline otomatis (skip link, tab keyboard, reduced motion, reflow 320/640 CSS px) sudah lulus, pemeriksaan manual tetap wajib. |
 
 ### Gate rilis
 
@@ -523,13 +523,14 @@ Satu subfitur hanya dianggap tersedia setelah:
 
 ### Fase 6 — Hardening, dokumentasi, dan observability aman
 
-**Status (2026-12-19):** audit dependency/lisensi + review privasi/CSP/caching selesai; `firebase-tools@16.0.1` aktif dengan Java 25; QA desktop Chrome, Edge, dan constrained-heap 512 MB lulus. Sisa QA Firefox/Safari/iOS/Android nyata, screen reader/zoom 200%, dan enforce CSP penuh. Detail: [`docs/2026-12-18-audit-hardening-lktech-tools.md`](2026-12-18-audit-hardening-lktech-tools.md).
+**Status (2026-12-20):** audit dependency/lisensi + review privasi/CSP/caching + hardening a11y selesai; `firebase-tools@16.0.1` aktif dengan Java 25; QA desktop Chrome, Edge, constrained-heap 512 MB, dan regresi a11y/reflow 320/640 CSS px lulus. Sisa QA Firefox/Safari/iOS/Android nyata, screen reader nyata/zoom 200% manual, dan enforce CSP penuh. Detail: [`docs/2026-12-18-audit-hardening-lktech-tools.md`](2026-12-18-audit-hardening-lktech-tools.md).
 
 - ✅ Audit dependency/lisensi: `npm audit --omit=dev` **0 kerentanan**; sisa **7 advisory moderate dev-only** melalui `firebase-tools@16.0.1` (tidak ada high/critical; advisory `tar` high hilang). Lisensi produksi langsung 16 MIT / 6 Apache-2.0 / 1 ISC; catatan LGPL libvips opsional dan FSL Sentry CLI build-time terdokumentasi.
 - ✅ Review privasi/CSP/caching: tidak ada `fetch`/XHR/sendBeacon/FormData di komponen/lib tools; storage hanya slug/statistik; CSP tetap report-only dengan `worker-src 'self' blob:` dan `'wasm-unsafe-eval'` untuk pdf.js/AVIF WASM tanpa `'unsafe-eval'`; aset pdf.js/AVIF self-host dengan cache default (tanpa immutable karena nama tidak ber-hash).
-- ✅ QA desktop & low-memory: E2E Auth Emulator **26/26** lulus di Chrome, Edge, dan Chrome dengan `--js-flags=--max-old-space-size=512`; unit **1228/1228**, tsc, ESLint, build lulus. `firebase-tools@16.0.1` memakai JDK 25 via `JAVA_HOME` (wrapper `scripts/run-firebase-emulators.mjs`); `E2E_CHANNEL` opsional untuk browser sistem.
+- ✅ Hardening a11y: skip link workspace tunggal ke `main#konten` + halaman publik `tabIndex={-1}`, tab demo roving tabindex/navigasi panah/Home/End + panel ARIA `hidden`, label rentang PDF tanpa tombol bersarang, focus ring solid + kontras teks/placeholder, backdrop drawer `aria-hidden`, loading `UserGuard` `role="status"`, delay reduced-motion dinolkan. Helper `e2e/helpers/a11y.ts` + `e2e/tools-accessibility.spec.ts` (4 test) + 2 test workspace di `e2e/auth/tools-dashboard.spec.ts` memeriksa overflow, id duplikat, kontrol tanpa nama, alt gambar, heading, skip link, dan reflow 320/640 CSS px.
+- ✅ QA desktop, low-memory & a11y: E2E Auth Emulator **28/28** lulus di Chrome (Edge dan constrained-heap 512 MB lulus 26/26 sebelum 2 test a11y workspace ditambahkan); E2E publik Chrome **35/35** (termasuk 4 test a11y) dan a11y publik **4/4** lulus juga di Edge; unit **1229/1229**, `test:tools-pages` **17/17**, tsc, ESLint, build lulus. `firebase-tools@16.0.1` memakai JDK 25 via `JAVA_HOME` (wrapper `scripts/run-firebase-emulators.mjs`); `E2E_CHANNEL` opsional untuk browser sistem di config publik & auth.
 - ✅ Panduan publik, registry, roadmap, dan `TASK-SELANJUTNYA.md` sinkron dengan perilaku aktual.
-- ⏳ Sisa QA: Firefox desktop, Safari macOS/iOS, Android Chrome nyata, screen reader/zoom 200%, enforce CSP penuh setelah nonce/hash siap, dan pantau rilis `firebase-tools` untuk advisory `glob`/`minimatch` dev-only.
+- ⏳ Sisa QA: Firefox desktop, Safari macOS/iOS, Android Chrome nyata, screen reader nyata/zoom 200% manual, enforce CSP penuh setelah nonce/hash siap, dan pantau rilis `firebase-tools` untuk advisory `glob`/`minimatch` dev-only.
 
 ---
 

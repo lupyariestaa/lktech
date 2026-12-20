@@ -55,7 +55,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
         <Body />
       ) : (
         <div className="rounded-3xl border border-dashed border-slate-200 bg-surface py-16 text-center">
-          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-400 shadow-sm">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-slate-500 shadow-sm">
             <Wrench className="h-6 w-6" />
           </span>
           <p className="mt-4 text-sm font-semibold text-secondary">
@@ -80,7 +80,7 @@ export function ToolWorkspace({ tool }: { tool: ToolDefinition }) {
             </div>
             <Link
               href="/tools/ruang"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary transition-colors hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary transition-colors hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
             >
               Semua tool
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

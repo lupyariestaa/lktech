@@ -73,7 +73,7 @@ export function ToolsStickyCta() {
           type="button"
           onClick={dismiss}
           aria-label="Tutup ajakan"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

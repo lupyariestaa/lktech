@@ -96,7 +96,7 @@ export function ToolsSidebarContent({
         <Link
           href="/tools/ruang"
           onClick={onNavigate}
-          className={`flex min-w-0 items-center rounded-lg focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${collapsed ? "justify-center" : "gap-2"}`}
+          className={`flex min-w-0 items-center rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${collapsed ? "justify-center" : "gap-2"}`}
           aria-label="LKTech Tools — ruang tools"
         >
           {collapsed ? (
@@ -118,7 +118,7 @@ export function ToolsSidebarContent({
             aria-expanded={!collapsed}
             aria-controls="tools-sidebar-content"
             title={collapsed ? "Tampilkan sidebar penuh" : "Ciutkan sidebar"}
-            className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-surface hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none lg:grid"
+            className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-surface hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none lg:grid"
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -133,7 +133,7 @@ export function ToolsSidebarContent({
             data-autofocus
             onClick={onClose}
             aria-label="Tutup menu tools"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -169,7 +169,7 @@ export function ToolsSidebarContent({
                         aria-label={`Favorit: ${tool.name}`}
                         title={`Favorit: ${tool.name}`}
                         aria-current={tool.slug === activeTool?.slug ? "page" : undefined}
-                        className={`flex min-h-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${tool.slug === activeTool?.slug ? "bg-primary-50 text-primary" : "text-amber-500 hover:bg-amber-50"}`}
+                        className={`flex min-h-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${tool.slug === activeTool?.slug ? "bg-primary-50 text-primary" : "text-amber-500 hover:bg-amber-50"}`}
                       >
                         <span className="relative grid h-5 w-5 place-items-center">
                           <ToolIcon name={tool.icon} className="h-4 w-4" />
@@ -202,7 +202,7 @@ export function ToolsSidebarContent({
                         aria-label={`Sering dibuka: ${tool.name}, ${opens} kali`}
                         title={`${tool.name} · ${opens}×`}
                         aria-current={tool.slug === activeTool?.slug ? "page" : undefined}
-                        className={`flex min-h-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${tool.slug === activeTool?.slug ? "bg-primary-50 text-primary" : "text-slate-500 hover:bg-surface hover:text-primary"}`}
+                        className={`flex min-h-11 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${tool.slug === activeTool?.slug ? "bg-primary-50 text-primary" : "text-slate-500 hover:bg-surface hover:text-primary"}`}
                       >
                         <ToolIcon name={tool.icon} className="h-4 w-4" />
                       </Link>

@@ -69,7 +69,7 @@ export function ToolsSidebarFooter({
           href="/tools/panduan"
           onClick={onNavigate}
           title={collapsed ? "Panduan" : undefined}
-          className={`flex min-h-11 items-center rounded-lg text-[12px] font-medium text-slate-500 transition-colors hover:bg-surface hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${collapsed ? "justify-center px-0" : "gap-2.5 px-3"}`}
+          className={`flex min-h-11 items-center rounded-lg text-[12px] font-medium text-slate-500 transition-colors hover:bg-surface hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${collapsed ? "justify-center px-0" : "gap-2.5 px-3"}`}
         >
           <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
           {collapsed ? <span className="sr-only">Panduan</span> : "Panduan"}
@@ -78,7 +78,7 @@ export function ToolsSidebarFooter({
           href="/tools"
           onClick={onNavigate}
           title={collapsed ? "Kembali ke situs" : undefined}
-          className={`flex min-h-11 items-center rounded-lg text-[12px] font-medium text-slate-500 transition-colors hover:bg-surface hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${collapsed ? "justify-center px-0" : "gap-2.5 px-3"}`}
+          className={`flex min-h-11 items-center rounded-lg text-[12px] font-medium text-slate-500 transition-colors hover:bg-surface hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${collapsed ? "justify-center px-0" : "gap-2.5 px-3"}`}
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           {collapsed ? (
@@ -108,7 +108,7 @@ export function ToolsSidebarFooter({
             onClick={onNavigate}
             aria-label="Buka akun saya"
             title={collapsed ? "Buka akun saya" : undefined}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-white hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-white hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
@@ -120,7 +120,7 @@ export function ToolsSidebarFooter({
               aria-label="Keluar dari akun"
               title={collapsed ? "Keluar dari akun" : undefined}
               aria-describedby={signOutError ? feedbackId : undefined}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-white hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none disabled:opacity-50"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-white hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:opacity-50"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -156,7 +156,7 @@ export function ToolsSidebarFooter({
                 type="button"
                 onClick={() => setConfirmClear(false)}
                 aria-label="Batalkan hapus data lokal"
-                className="min-h-11 rounded-md border border-slate-200 bg-white px-2.5 text-[10px] font-semibold text-slate-500 transition-colors hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+                className="min-h-11 rounded-md border border-slate-200 bg-white px-2.5 text-[10px] font-semibold text-slate-500 transition-colors hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
               >
                 {collapsed ? (
                   <>
@@ -175,7 +175,7 @@ export function ToolsSidebarFooter({
             onClick={() => setConfirmClear(true)}
             aria-label="Hapus data lokal"
             title={collapsed ? "Hapus data lokal" : undefined}
-            className={`inline-flex min-h-11 items-center rounded-md text-[10px] font-semibold text-slate-500 transition-colors hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${collapsed ? "w-full justify-center px-0" : "gap-1.5 px-2"}`}
+            className={`inline-flex min-h-11 items-center rounded-md text-[10px] font-semibold text-slate-500 transition-colors hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${collapsed ? "w-full justify-center px-0" : "gap-1.5 px-2"}`}
           >
             <Trash2 className="h-3 w-3" aria-hidden="true" />
             {collapsed ? (

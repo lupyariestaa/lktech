@@ -200,7 +200,7 @@ export function TextFormatterTool() {
               setMode(e.target.value as TextMode);
               clearResult();
             }}
-            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+            className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
           >
             {(["JSON", "Teks & data", "Base64"] as const).map((group) => (
               <optgroup key={group} label={group}>
@@ -223,7 +223,7 @@ export function TextFormatterTool() {
                 setIndent(e.target.value === "tab" ? "tab" : (Number(e.target.value) as 2 | 4));
                 clearResult();
               }}
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
             >
               {INDENT_OPTIONS.map((o) => (
                 <option key={String(o.value)} value={String(o.value)}>
@@ -258,7 +258,7 @@ export function TextFormatterTool() {
                 setCsvDelimiter(e.target.value as CsvDelimiterOption);
                 clearResult();
               }}
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
             >
               {CSV_DELIMITER_OPTIONS.map((option) => (
                 <option key={String(option.value)} value={option.value}>
@@ -293,7 +293,7 @@ export function TextFormatterTool() {
                 setLineEnding(e.target.value as LineEnding);
                 clearResult();
               }}
-              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-secondary focus:ring-2 focus:ring-primary focus:outline-none"
             >
               <option value="lf">LF (Unix)</option>
               <option value="crlf">CRLF (Windows)</option>
@@ -399,7 +399,7 @@ export function TextFormatterTool() {
             placeholder={inputPlaceholder}
             aria-invalid={overLimit || undefined}
             className={cn(
-              "min-h-[320px] w-full resize-y rounded-2xl border bg-white p-4 font-mono text-sm text-secondary placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20 focus:outline-none",
+              "min-h-[320px] w-full resize-y rounded-2xl border bg-white p-4 font-mono text-sm text-secondary placeholder:text-slate-500 focus:ring-2 focus:ring-primary focus:outline-none",
               overLimit ? "border-rose-300" : "border-slate-200",
             )}
           />
@@ -436,7 +436,7 @@ export function TextFormatterTool() {
             value={output ?? ""}
             aria-label="Hasil"
             placeholder="Hasil akan muncul di sini…"
-            className="min-h-[320px] w-full resize-y rounded-2xl border border-slate-200 bg-surface p-4 font-mono text-sm text-secondary placeholder:text-slate-400 focus:outline-none"
+            className="min-h-[320px] w-full resize-y rounded-2xl border border-slate-200 bg-surface p-4 font-mono text-sm text-secondary placeholder:text-slate-500 focus:ring-2 focus:ring-primary focus:outline-none"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-muted">

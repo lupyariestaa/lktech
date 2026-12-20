@@ -122,14 +122,14 @@ export function ToolsDashboardOverview() {
                 <div className="min-w-0">
                   <p
                     id="tools-continue-title"
-                    className="text-[10px] font-semibold tracking-[0.14em] text-white/70 uppercase"
+                    className="text-[10px] font-semibold tracking-[0.14em] text-white/90 uppercase"
                   >
                     Lanjutkan
                   </p>
                   <p className="mt-0.5 truncate text-base font-bold">
                     {lastTool.name}
                   </p>
-                  <p className="text-xs text-white/75">
+                  <p className="text-xs text-white/90">
                     Terakhir dibuka {relative || "di perangkat ini"}
                   </p>
                 </div>
@@ -139,7 +139,7 @@ export function ToolsDashboardOverview() {
                 onClick={() =>
                   trackToolsRecentOpen({ tool: lastTool.slug })
                 }
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-primary transition-colors hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-primary focus-visible:outline-none"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-primary transition-colors hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary focus-visible:outline-none"
               >
                 Buka lagi
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -201,7 +201,7 @@ export function ToolsDashboardOverview() {
           </div>
           <a
             href="#katalog"
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-4 text-xs font-semibold text-secondary transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 px-4 text-xs font-semibold text-secondary transition-colors hover:border-primary/30 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             Jelajahi katalog
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

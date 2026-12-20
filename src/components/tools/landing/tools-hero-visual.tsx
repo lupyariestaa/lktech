@@ -36,7 +36,7 @@ export function ToolsHeroVisual() {
               <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
             </span>
-            <span className="ml-2 flex-1 truncate rounded-full bg-surface px-3 py-1 text-[10px] font-medium text-slate-400">
+            <span className="ml-2 flex-1 truncate rounded-full bg-surface px-3 py-1 text-[10px] font-medium text-slate-500">
               lktech.id/tools/ruang
             </span>
             <span className="rounded-full bg-primary-50 px-2 py-1 text-[10px] font-semibold text-primary">
@@ -66,7 +66,7 @@ export function ToolsHeroVisual() {
 
               <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                 <div className="rounded-xl border border-slate-100 bg-surface p-2.5">
-                  <FileImage className="h-4 w-4 text-slate-400" />
+                  <FileImage className="h-4 w-4 text-slate-500" />
                   <p className="mt-2 truncate text-[10px] font-semibold text-secondary">
                     foto-produk.png
                   </p>
@@ -127,7 +127,7 @@ export function ToolsHeroVisual() {
           0 byte berkas diunggah
         </div>
 
-        <span className="absolute -top-3 right-4 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold tracking-wide text-slate-400 uppercase">
+        <span className="absolute -top-3 right-4 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold tracking-wide text-slate-500 uppercase">
           Ilustrasi
         </span>
       </div>

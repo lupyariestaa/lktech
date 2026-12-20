@@ -63,7 +63,7 @@ export function ToolsPrivacyProof() {
 
       <div className="mt-4 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-1.5 rounded-2xl border border-slate-100 bg-white p-3 text-center">
         <div className="flex flex-col items-center gap-1">
-          <File className="h-4 w-4 text-slate-400" aria-hidden="true" />
+          <File className="h-4 w-4 text-slate-500" aria-hidden="true" />
           <span className="text-[10px] font-semibold text-secondary">Berkas</span>
         </div>
         <span className="text-slate-300" aria-hidden="true">
@@ -82,7 +82,7 @@ export function ToolsPrivacyProof() {
         </div>
       </div>
 
-      <p className="mt-2 inline-flex items-center justify-center gap-1.5 text-[10px] font-semibold text-slate-400">
+      <p className="mt-2 inline-flex items-center justify-center gap-1.5 text-[10px] font-semibold text-slate-500">
         <ServerOff className="h-3 w-3" aria-hidden="true" />
         Server tidak terlibat
       </p>
@@ -105,10 +105,10 @@ export function ToolsPrivacyProof() {
       </ul>
 
       <details className="group mt-auto pt-5">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 text-xs font-semibold text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
           Bagaimana ini bisa bekerja?
           <ChevronDown
-            className="h-3.5 w-3.5 text-slate-400 transition-transform group-open:rotate-180"
+            className="h-3.5 w-3.5 text-slate-500 transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
         </summary>

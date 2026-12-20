@@ -56,7 +56,7 @@ export function ToolsShortcutCard({
               <Link
                 href={`/tools/${item.slug}`}
                 onClick={() => onOpen?.(item.slug)}
-                className="group flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+                className="group flex min-h-11 items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
               >
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface text-primary group-hover:bg-white">
                   <ToolIcon name={item.icon} className="h-4 w-4" />

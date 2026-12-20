@@ -44,7 +44,7 @@ export function ToolsFrequentList({
               aria-current={active ? "page" : undefined}
               aria-label={`${tool.name}, dibuka ${opens} kali`}
               className={cn(
-                "block min-h-11 rounded-lg px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                "block min-h-11 rounded-lg px-3 py-2 transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
                 active
                   ? "bg-primary-50 text-primary"
                   : "text-slate-600 hover:bg-surface hover:text-secondary",

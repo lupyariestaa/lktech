@@ -36,7 +36,7 @@ export function ToolShell({
         >
           <Link
             href="/tools/ruang"
-            className="rounded transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="rounded transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             Ruang tools
           </Link>
@@ -76,14 +76,14 @@ export function ToolShell({
           </span>
           <Link
             href={toolGuideHref(tool.slug)}
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold text-primary transition-colors hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold text-primary transition-colors hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <BookOpen className="h-3 w-3" aria-hidden="true" />
             Panduan
           </Link>
           <Link
             href="/tools#faq"
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold text-slate-500 transition-colors hover:bg-surface hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold text-slate-500 transition-colors hover:bg-surface hover:text-secondary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <HelpCircle className="h-3 w-3" aria-hidden="true" />
             Butuh bantuan?

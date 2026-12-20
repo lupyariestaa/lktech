@@ -1,8 +1,8 @@
 # Audit Hardening LKTech Tools — Fase 6
 
-**Tanggal:** 2026-12-18 (diperbarui 2026-12-19: upgrade `firebase-tools@16.0.1` + Java 25)
-**Cakupan:** hardening LKTech Tools (Color Studio, konverter gambar batch, PDF Composer, PDF Render Studio, Text & Data Formatter), audit dependency/lisensi, review privasi/CSP/asset caching, dan QA lintas browser/low-memory.
-**Status:** audit dependency/lisensi dan review keamanan selesai; E2E desktop Chrome, Edge, dan constrained-heap 512 MB lulus; `firebase-tools@16.0.1` aktif dengan Java 25. QA Firefox, Safari/iOS, Android nyata, dan screen reader/zoom 200% masih terbuka (lihat §6).
+**Tanggal:** 2026-12-18 (diperbarui 2026-12-19: upgrade `firebase-tools@16.0.1` + Java 25; 2026-12-20: hardening a11y, keyboard/ARIA, reduced motion, dan reflow 320/640 CSS px)
+**Cakupan:** hardening LKTech Tools (Color Studio, konverter gambar batch, PDF Composer, PDF Render Studio, Text & Data Formatter), audit dependency/lisensi, review privasi/CSP/asset caching, QA lintas browser/low-memory, dan hardening aksesibilitas.
+**Status:** audit dependency/lisensi, review keamanan, dan hardening a11y selesai; E2E desktop Chrome/Edge, constrained-heap 512 MB, unit, serta regresi a11y/reflow 320/640 CSS px lulus; `firebase-tools@16.0.1` aktif dengan Java 25. QA Firefox, Safari/iOS, Android nyata, screen reader nyata, dan zoom 200% manual masih terbuka (lihat §7).
 
 ## 1. Audit dependency & kerentanan
 
@@ -63,41 +63,65 @@ Catatan kompatibilitas:
 - Build produksi menghasilkan 6 halaman `/tools/[slug]` dan 6 halaman `/tools/panduan/[slug]`; tidak ada tool baru pada Fase 6 sehingga sitemap/static params tidak berubah.
 - Roadmap Fase 6 (§8 dokumen planning) dan log `TASK-SELANJUTNYA.md` diperbarui dengan hasil audit dan sisa QA yang jujur.
 
-## 4. Gate verifikasi
+## 4. Hardening aksesibilitas, keyboard, dan reflow
+
+Audit a11y dilakukan pada seluruh halaman publik `/tools`, `/tools/panduan`, 6 panduan publik, dan seluruh workspace (`/tools/ruang` + 6 tool) pada lebar 320/640/1280 CSS px. Temuan yang diperbaiki:
+
+- **Skip link & landmark:** `ToolsShell` tidak lagi membuat skip link duplikat (`#tools-main`); `main` workspace memakai `id="konten"` dan halaman publik `/tools` + panduan memakai `<main id="konten" tabIndex={-1}>`, sehingga skip link global menuju target fokus yang benar.
+- **Tab demo (`ToolsDemo`):** roving `tabIndex`, navigasi `ArrowLeft`/`ArrowRight`/`Home`/`End`, kedua panel dirender dengan `hidden` + `aria-controls`/`aria-labelledby` yang valid.
+- **PDF Render Studio:** kontrol rentang tidak lagi membungkus `<button>` di dalam `<label>`; markup dipecah menjadi `div` + `<label htmlFor>`/`<input id>` via `useId`, tombol `Pakai` tetap terpisah.
+- **Fokus & kontras:** focus ring kontrol tools dan shared `Button` memakai `ring-primary` solid (bukan opasitas rendah); placeholder, badge hitungan, dan teks sekunder yang rendah dikontraskan ke `slate-500/600`; textarea output Formatter Teks dan label HEX Color Studio mendapat focus ring.
+- **Status & drawer:** backdrop drawer mobile ditandai `aria-hidden="true"`; fallback loading `UserGuard` memakai `role="status"` + `aria-live="polite"`.
+- **Reduced motion:** selain durasi 0,001 ms, delay animasi/transisi kini dinolkan dan `scroll-behavior: auto` ditegakkan saat `prefers-reduced-motion: reduce`.
+
+Regresi otomatis:
+
+- `e2e/helpers/a11y.ts`: helper bersama pemeriksa overflow horizontal, id duplikat, kontrol tanpa nama, `<img>` tanpa alt, lompatan level heading, landmark `main#konten`, dan tepat satu skip link `#konten` yang targetnya ada.
+- `e2e/tools-accessibility.spec.ts` (4 test): fokus/navigasi skip link; roving tabindex + keyboard + relasi panel ARIA; reduced motion; reflow 320 px untuk 8 rute publik dan 640 px untuk 4 rute.
+- `e2e/auth/tools-dashboard.spec.ts` (+2 test): reflow/a11y 320 px untuk `/tools/ruang` + 6 workspace, dan asosiasi label `Rentang` tanpa tombol bersarang.
+- `scripts/tools-pages.test.ts` (17 test): assertion statis untuk target `#konten`, hapus skip link duplikat, wiring tab keyboard/ARIA, `htmlFor` rentang PDF, backdrop drawer, dan focus ring solid.
+- `playwright.config.ts` kini juga menerima `E2E_CHANNEL` opsional agar suite publik bisa dijalankan dengan browser sistem (Chrome/Edge).
+
+Catatan cakupan: reflow 320/640 CSS px adalah baseline otomatis WCAG 1.4.10 (setara area tampilan zoom 200% pada jendela 1280 px). Ini bukan pengganti uji zoom 200% browser nyata maupun smoke screen reader, yang tetap tercatat di §7.
+
+## 5. Gate verifikasi
 
 | Pemeriksaan | Hasil |
 |---|---|
 | `npx tsc --noEmit --incremental false` | lulus |
 | `npm run lint` (ESLint penuh) | lulus |
-| `npm run test:unit` | **1228/1228 lulus** |
-| `npx tsc --noEmit --incremental false`, ESLint file berubah | lulus |
-| Targeted unit tools + `csp-report` + `admin-p1` | **73/73 lulus** |
+| `npm run test:unit` | **1229/1229 lulus** |
+| `npm run test:tools-pages` | **17/17 lulus** |
 | `npm run build` (Next 16.5.3, webpack) | lulus; warning circular chunk webpack dan log Next yang sudah diketahui |
 | `npm audit --omit=dev` | **0 kerentanan** |
 | `npm audit` (penuh) | 0 high/critical; **7 moderate dev-only** (`firebase-tools@16.0.1` chain) |
 | Emulator Auth+Firestore + seed (`firebase-tools@16.0.1`, OpenJDK 25.0.5.1) | lulus |
-| E2E Auth Emulator — Chrome 159.0.8154.108 (channel `chrome`) | **26/26 lulus** |
-| E2E Auth Emulator — Edge 159.0.4402.55 (channel `msedge`) | **26/26 lulus** |
-| E2E Auth Emulator — Chrome 159.0.8154.108 constrained heap 512 MB | **26/26 lulus** |
-| E2E via `npm run test:e2e:auth` (firebase-tools 16.0.1 + Java 25, `E2E_CHANNEL=chrome`) | **26/26 lulus** |
+| E2E publik via `npm run test:e2e` (`E2E_CHANNEL=chrome`) | **35/35 lulus** (termasuk 4 test a11y publik) |
+| E2E a11y publik (`e2e/tools-accessibility.spec.ts`, Chrome) | **4/4 lulus** |
+| E2E a11y publik (`e2e/tools-accessibility.spec.ts`, Edge `msedge`) | **4/4 lulus** |
+| E2E via `npm run test:e2e:auth` (Chrome, `E2E_CHANNEL=chrome`) | **28/28 lulus** (termasuk 2 test a11y workspace) |
+| E2E Auth Emulator — Edge 159.0.4402.55 (`msedge`, sebelum 2 test a11y workspace) | **26/26 lulus** |
+| E2E Auth Emulator — Chrome constrained heap 512 MB (sebelum 2 test a11y workspace) | **26/26 lulus** |
 
-Catatan setup E2E lokal: `firebase-tools@16.0.1` wajib Java 25+; `JAVA_HOME` user diarahkan ke OpenJDK 25.0.5.1 dan `scripts/run-firebase-emulators.mjs` (dipanggil `npm run test:e2e:auth`) memprioritaskan `$JAVA_HOME/bin` agar tidak memakai JDK 21 di PATH sistem. `playwright.auth.config.ts` menerima `E2E_CHANNEL` opsional untuk browser sistem; config sementara `playwright.auth.local.config.ts` dihapus setelah QA. Build E2E tetap harus dibuat dengan env emulator (variabel `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, `FIRESTORE_EMULATOR_HOST`) agar `NEXT_PUBLIC_*` ter-inline saat build.
+Catatan setup E2E lokal: `firebase-tools@16.0.1` wajib Java 25+; `JAVA_HOME` user diarahkan ke OpenJDK 25.0.5.1 dan `scripts/run-firebase-emulators.mjs` (dipanggil `npm run test:e2e:auth`) memprioritaskan `$JAVA_HOME/bin` agar tidak memakai JDK 21 di PATH sistem. `playwright.auth.config.ts` dan `playwright.config.ts` menerima `E2E_CHANNEL` opsional untuk browser sistem; config sementara `playwright.auth.local.config.ts` dihapus setelah QA. Build E2E tetap harus dibuat dengan env emulator (variabel `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, `FIRESTORE_EMULATOR_HOST`) agar `NEXT_PUBLIC_*` ter-inline saat build.
 
 Low-memory diuji dengan `--js-flags=--max-old-space-size=512` pada Chrome sistem. Ini smoke test batas heap V8, bukan benchmark perangkat mobile nyata (memori native/WASM dan GPU tidak dibatasi oleh flag tersebut).
 
-## 5. Temuan yang ditutup
+## 6. Temuan yang ditutup
 
 1. **Critical/high produksi** pada Next, Zod, Firebase Admin/Sentry chain → 0 temuan produksi.
 2. **Vulnerable nested gRPC** (`@grpc/grpc-js@1.9.16`) → override `1.14.7`; E2E Auth+Firestore emulator menjalankan Firebase Admin SDK dan klien Firebase terhadap emulator tanpa regresi.
 3. **CSP belum sadar WASM** → `'wasm-unsafe-eval'` ditambahkan ke policy report-only dengan regression test, tanpa `'unsafe-eval'`.
-4. **QA lintas browser desktop** → Chrome dan Edge sama-sama lulus seluruh 26 test E2E, termasuk Formatter, PDF Render Studio, PDF Composer, batch gambar, ZIP, auth, dan RBAC.
+4. **QA lintas browser desktop** → Chrome dan Edge sama-sama lulus seluruh 26 test E2E saat QA awal, termasuk Formatter, PDF Render Studio, PDF Composer, batch gambar, ZIP, auth, dan RBAC; setelah penambahan 2 test a11y workspace, Chrome lulus 28/28 dan suite publik Chrome lulus 35/35.
 5. **Uji memori rendah** → seluruh suite E2E lulus pada heap V8 512 MB.
 6. **Dev dependency `firebase-tools` tertahan di 15.40.0 (14 advisory, termasuk `tar` high)** → upgrade ke `firebase-tools@16.0.1` + JDK 25 dengan wrapper `JAVA_HOME`; advisory high hilang, tersisa 7 moderate dev-only, dan emulator/E2E tetap lulus.
+7. **Skip link workspace duplikat dan target salah (`#tools-main`)** → skip link lokal dihapus, `main` workspace dan halaman publik memakai `id="konten"` + `tabIndex={-1}`; skip link keyboard terverifikasi E2E.
+8. **Tab demo, label rentang PDF, fokus/kontras, reduced motion, drawer/loading** → roving tabindex + navigasi keyboard + panel `hidden`/ARIA valid; rentang PDF dipecah tanpa tombol bersarang; focus ring solid dan kontras teks dinaikkan; delay animasi/transisi dinolkan; backdrop drawer `aria-hidden`; loading `UserGuard` diumumkan; seluruhnya dilindungi test statis/E2E, dan reflow 320/640 CSS px bersih.
 
-## 6. Sisa QA / tindak lanjut (belum diklaim selesai)
+## 7. Sisa QA / tindak lanjut (belum diklaim selesai)
 
-- **Firefox desktop, Safari macOS/iOS, dan Android Chrome nyata**: belum dijalankan; tidak ada browser sistem Firefox/Safari di mesin lokal dan unduhan browser Playwright tidak tersedia/timeout. Perlu QA manual atau CI lintas browser saat environment tersedia (checklist §7.3 planning: canvas/clipboard/download/ZIP, picker gambar, PDF worker, AVIF fallback, cleanup memori, multi-file picker mobile).
-- **Screen reader nyata, zoom 200%, dan keyboard-only menyeluruh**: drawer/keyboard sudah tercakup E2E; pemeriksaan pembaca layar dan zoom 200% tetap manual.
+- **Firefox desktop, Safari macOS/iOS, dan Android Chrome nyata**: belum dijalankan; tidak ada browser sistem Firefox/Safari di mesin lokal dan unduhan browser Playwright tidak tersedia/timeout. Regresi a11y/reflow otomatis sudah lulus di Chrome/Edge, tetapi QA browser lain tetap perlu dijalankan saat environment tersedia (checklist §7.3 planning: canvas/clipboard/download/ZIP, picker gambar, PDF worker, AVIF fallback, cleanup memori, multi-file picker mobile).
+- **Screen reader nyata, zoom 200% browser, dan keyboard-only menyeluruh**: baseline otomatis sudah mencakup skip link, roving tabindex tab demo, drawer Escape + pemulihan fokus, label PDF, reflow 320/640 CSS px, dan reduced motion; smoke pembaca layar nyata, zoom 200% manual, dan uji keyboard-only menyeluruh tetap belum diklaim selesai.
 - **Enforce CSP penuh**: pindahkan `REPORT_ONLY_CSP` menjadi header enforce setelah nonce/hash dan verifikasi origin runtime selesai; sampai itu, policy hanya report-only.
 - **Advisory dev-only sisa `glob`/`minimatch` di `firebase-tools@16.0.1`**: pantau rilis `firebase-tools` berikutnya yang menaikkan `glob`/`minimatch`; jangan pakai `npm audit fix --force` karena hanya downgrade ke `13.11.2`.
 - **Review legal lisensi**: konfirmasi kewajiban LGPL untuk binary libvips jika server artifact didistribusikan, dan FSL untuk CLI Sentry build-time.

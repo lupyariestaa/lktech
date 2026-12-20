@@ -44,6 +44,14 @@ const sidebarNav = read(
   "../src/components/tools/dashboard/tools-sidebar-nav.tsx",
 );
 const accountOverview = read("../src/components/auth/account-overview.tsx");
+const toolsDemo = read("../src/components/tools/landing/tools-demo.tsx");
+const pdfToImageTool = read(
+  "../src/components/tools/pdf-to-image-tool.tsx",
+);
+const mobileDrawer = read(
+  "../src/components/tools/dashboard/tools-mobile-drawer.tsx",
+);
+const sharedButton = read("../src/components/ui/button.tsx");
 
 test("landing /tools publik: tanpa UserGuard & boleh diindeks", () => {
   assert.doesNotMatch(landing, /UserGuard/);
@@ -58,6 +66,9 @@ test("landing /tools publik: tanpa UserGuard & boleh diindeks", () => {
 
 test("landing menyediakan anchor demo, katalog, dan FAQ", () => {
   assert.match(landing, /id="demo"/);
+  assert.match(landing, /<main id="konten" tabIndex=\{-1\}>/);
+  assert.match(guideIndex, /<main id="konten" tabIndex=\{-1\}>/);
+  assert.match(guideDetail, /<main id="konten" tabIndex=\{-1\}>/);
   // Anchor katalog & FAQ berasal dari komponen landing.
   assert.match(
     read("../src/components/tools/landing/tools-showcase.tsx"),
@@ -147,13 +158,33 @@ test("dashboard memakai sidebar bersama + drawer mobile", () => {
   assert.match(toolsShell, /ToolsMobileTopbar/);
   assert.match(toolsShell, /useToolFavorites/);
   assert.match(toolsShell, /useToolUsage/);
-  assert.match(toolsShell, /id="tools-main"/);
+  assert.match(toolsShell, /id="konten"/);
+  assert.doesNotMatch(toolsShell, /id="tools-main"|Lewati ke konten/);
   assert.match(toolsShell, /lg:grid-cols-\[76px_minmax\(0,1fr\)\]/);
   assert.match(toolsShell, /useSyncExternalStore/);
   assert.match(sidebarContent, /onToggleCollapsed/);
   assert.match(sidebarContent, /Tampilkan sidebar penuh/);
   assert.match(sidebarContent, /collapsed/);
   assert.match(toolShell, /w-full px-4/);
+});
+
+test("a11y: tab demo, label rentang PDF, drawer, dan focus ring", () => {
+  assert.match(toolsDemo, /role="tablist"/);
+  assert.match(toolsDemo, /aria-selected=\{mode === tab\.id\}/);
+  assert.match(toolsDemo, /tabIndex=\{mode === tab\.id \? 0 : -1\}/);
+  assert.match(toolsDemo, /aria-controls=\{`\$\{uid\}-panel-\$\{tab\.id\}`\}/);
+  assert.match(toolsDemo, /hidden=\{mode !== "warna"\}/);
+  assert.match(toolsDemo, /hidden=\{mode !== "teks"\}/);
+  assert.match(toolsDemo, /event\.key === "ArrowRight"/);
+  assert.match(toolsDemo, /event\.key === "ArrowLeft"/);
+  assert.match(toolsDemo, /event\.key === "Home"/);
+  assert.match(toolsDemo, /event\.key === "End"/);
+  assert.match(pdfToImageTool, /htmlFor=\{rangeInputId\}/);
+  assert.match(pdfToImageTool, /id=\{rangeInputId\}/);
+  assert.match(pdfToImageTool, /placeholder:text-slate-500/);
+  assert.match(mobileDrawer, /aria-hidden="true"/);
+  assert.match(sharedButton, /focus-visible:ring-primary(?![\/\w-])/);
+  assert.doesNotMatch(sharedButton, /focus-visible:ring-primary\//);
 });
 
 test("sidebar memuat tool aktif, favorit, frekuensi, semua tool", () => {

@@ -6,7 +6,7 @@ type ButtonVariant = "primary" | "outline" | "ghost" | "white";
 type ButtonSize = "sm" | "md" | "lg";
 
 const base =
-  "relative inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:opacity-50";
+  "relative inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
 
 const variants: Record<ButtonVariant, string> = {
   primary:

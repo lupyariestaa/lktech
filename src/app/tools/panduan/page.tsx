@@ -68,7 +68,7 @@ export default function ToolsGuideIndexPage() {
       />
 
       <Navbar />
-      <main id="konten">
+      <main id="konten" tabIndex={-1}>
         <section className="relative overflow-hidden bg-white pt-32 pb-20 sm:pt-36">
           <div className="grid-lines absolute inset-0 opacity-60" />
           <div className="pointer-events-none absolute -top-24 -left-24 h-[24rem] w-[24rem] animate-aurora rounded-full bg-primary/10 blur-[120px]" />

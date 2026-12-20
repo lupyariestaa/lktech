@@ -33,9 +33,13 @@ export function UserGuard({
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-surface">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-screen items-center justify-center bg-surface"
+      >
         <div className="flex flex-col items-center gap-3 text-muted">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />
           <span className="text-sm">Memeriksa sesi...</span>
         </div>
       </div>

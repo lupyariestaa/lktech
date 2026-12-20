@@ -52,6 +52,7 @@ export function ToolsMobileDrawer({
       <button
         type="button"
         tabIndex={-1}
+        aria-hidden="true"
         aria-label="Tutup menu tools"
         onClick={onClose}
         className="absolute inset-0 h-full w-full cursor-default bg-slate-900/40 backdrop-blur-[1px]"

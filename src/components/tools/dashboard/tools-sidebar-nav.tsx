@@ -30,7 +30,7 @@ export function ToolsSidebarNav({
         onClick={onNavigate}
         aria-current={homeActive ? "page" : undefined}
         className={cn(
-          "flex min-h-11 items-center rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+          "flex min-h-11 items-center rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
           collapsed ? "justify-center px-0" : "gap-3 px-3",
           homeActive
             ? "bg-primary-50 text-primary"
@@ -93,7 +93,7 @@ export function ToolsSidebarAllTools({
                       }}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group flex min-h-11 items-center rounded-lg py-2 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                        "group flex min-h-11 items-center rounded-lg py-2 text-[13px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
                         collapsed
                           ? "justify-center px-0"
                           : "gap-2.5 px-3",

@@ -32,7 +32,7 @@ export function ToolsFeedback() {
           <button
             type="button"
             onClick={() => vote(true)}
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-emerald-300 hover:text-emerald-700 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
             Membantu
@@ -40,7 +40,7 @@ export function ToolsFeedback() {
           <button
             type="button"
             onClick={() => vote(false)}
-            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:border-rose-300 hover:text-rose-700 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
           >
             <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
             Belum
