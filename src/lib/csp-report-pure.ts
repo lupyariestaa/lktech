@@ -2,11 +2,11 @@
  * Parser LAPORAN PELANGGARAN CSP (ADM-05) — MURNI, bebas impor runtime agar
  * dapat diuji dengan `node --experimental-strip-types`.
  *
- * Konteks: CSP penuh masih dikirim sebagai `Report-Only` (belum di-*enforce*)
- * karena enforce menuntut verifikasi semua origin saat runtime (Cloudinary,
- * Firebase, Sentry, GA). Agar enforce kelak berbasis bukti — bukan tebakan —
- * kebijakan report-only menunjuk `report-uri /api/csp-report`, dan endpoint itu
- * memakai parser ini untuk merapikan laporan browser.
+ * Konteks: CSP penuh sudah di-*enforce* di produksi (origin eksternal sudah
+ * diverifikasi saat runtime: Cloudinary, Firebase, Sentry, GA, Google Maps).
+ * Untuk menjaga bukti saat origin berubah, kebijakan tetap menunjuk
+ * `report-uri /api/csp-report`, dan endpoint itu memakai parser ini untuk
+ * merapikan laporan browser.
  *
  * Prinsip privasi (konsisten dengan modul observabilitas lain):
  * - **Hanya origin** yang disimpan (scheme://host) — path, query, dan fragmen

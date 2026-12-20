@@ -110,13 +110,15 @@ test("ADM-12: snapshot dipecah per chunk & impor memakai batch + fallback", () =
   assert.match(backupRoute, /Sentry\.captureMessage/);
 });
 
-test("ADM-05: CSP penuh tersedia sebagai report-only", () => {
+test("ADM-05: CSP penuh di-enforce di produksi", () => {
   const config = read("next.config.ts");
-  assert.match(config, /Content-Security-Policy-Report-Only/);
+  assert.match(config, /value: isProd \? PRODUCTION_CSP : MINIMAL_CSP/);
+  assert.doesNotMatch(config, /Content-Security-Policy-Report-Only/);
   assert.match(config, /default-src 'self'/);
   assert.match(config, /connect-src 'self'/);
   // Kebijakan lama yang memblokir frame tetap dipertahankan.
   assert.match(config, /frame-ancestors 'none'/);
+  assert.match(config, /https:\/\/www\.google\.com/);
 });
 
 test("ADM-07: kuota broadcast menolak kelebihan & alarm tepat di ambang", () => {

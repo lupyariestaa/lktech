@@ -10,8 +10,8 @@ import {
 
 /**
  * Uji pengumpul laporan pelanggaran CSP (ADM-05) — parser murni (privasi:
- * hanya origin) + wiring kebijakan report-only. Ini bukan pengganti E2E.
- * Jalankan: `npm run test:csp`
+ * hanya origin) + wiring CSP penuh yang di-enforce di produksi. Ini bukan
+ * pengganti E2E. Jalankan: `npm run test:csp`
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -100,16 +100,40 @@ test("parseCspReports: membatasi jumlah entri", () => {
   assert.equal(out.length, CSP_REPORT_MAX_ENTRIES);
 });
 
-test("wiring: endpoint & report-uri terpasang (ADM-05)", () => {
+test("wiring: endpoint & CSP penuh enforced terpasang (ADM-05)", () => {
   const config = read("next.config.ts");
   assert.match(config, /report-uri \/api\/csp-report/);
-  // CSP penuh tetap report-only (belum enforce).
-  assert.match(config, /Content-Security-Policy-Report-Only/);
-  // Worker lokal/blob dan WASM self-host (pdf.js & AVIF) diizinkan untuk
-  // persiapan enforce tanpa membuka `unsafe-eval`.
-  assert.match(config, /worker-src 'self' blob:/);
+  // CSP penuh dipromosikan menjadi header enforce di produksi; report-only
+  // tidak lagi dikirim agar tidak ada policy ganda yang membingungkan.
+  assert.match(config, /value: isProd \? PRODUCTION_CSP : MINIMAL_CSP/);
+  assert.doesNotMatch(config, /Content-Security-Policy-Report-Only/);
+  assert.match(config, /"default-src 'self'"/);
+  assert.match(config, /"frame-ancestors 'none'"/);
+  assert.match(config, /"base-uri 'self'"/);
+  assert.match(config, /"object-src 'none'"/);
+  assert.match(config, /"form-action 'self'"/);
+  assert.match(config, /"manifest-src 'self'"/);
+  // Worker lokal/blob dan WASM self-host (pdf.js & AVIF) diizinkan tanpa
+  // membuka `'unsafe-eval'`.
+  assert.match(config, /"worker-src 'self' blob:"/);
   assert.match(config, /"script-src[^"]*'wasm-unsafe-eval'/);
   assert.doesNotMatch(config, /"script-src[^"]*'unsafe-eval'/);
+  assert.match(config, /https:\/\/www\.google\.com/);
+  // Origin emulator hanya disiapkan untuk build E2E auth.
+  assert.match(config, /NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR === "1"/);
+  assert.match(config, /http:\/\/127\.0\.0\.1:9099/);
+  assert.match(config, /http:\/\/127\.0\.0\.1:8080/);
+  assert.match(config, /ws:\/\/127\.0\.0\.1:8080/);
+
+  // Zod v4 probe `new Function("")` saat schema dibuat harus dimatikan lebih
+  // dulu agar CSP tanpa `'unsafe-eval'` tidak menghasilkan violation.
+  const leadSchema = read("src/lib/lead-schema.ts");
+  assert.match(leadSchema, /z\.config\(\{ jitless: true \}\)/);
+  assert.ok(
+    leadSchema.indexOf("z.config({ jitless: true })") <
+      leadSchema.indexOf("z.object("),
+    "jitless harus disetel sebelum schema dibuat",
+  );
 
   const route = read("src/app/api/csp-report/route.ts");
   assert.match(route, /parseCspReports\(raw\)/);

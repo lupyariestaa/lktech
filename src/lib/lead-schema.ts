@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+// Zod v4 melakukan probe `new Function("")` saat schema object dibuat. CSP
+// produksi melarang `'unsafe-eval'`; matikan JIT lebih dulu agar tidak ada
+// securitypolicyviolation (termasuk saat chunk Kontak di-prefetch).
+z.config({ jitless: true });
+
 /**
  * Opsi layanan yang bisa dipilih di form kontak.
  */

@@ -1,8 +1,8 @@
 # Audit Hardening LKTech Tools — Fase 6
 
-**Tanggal:** 2026-12-18 (diperbarui 2026-12-19: upgrade `firebase-tools@16.0.1` + Java 25; 2026-12-20: hardening a11y, keyboard/ARIA, reduced motion, dan reflow 320/640 CSS px)
-**Cakupan:** hardening LKTech Tools (Color Studio, konverter gambar batch, PDF Composer, PDF Render Studio, Text & Data Formatter), audit dependency/lisensi, review privasi/CSP/asset caching, QA lintas browser/low-memory, dan hardening aksesibilitas.
-**Status:** audit dependency/lisensi, review keamanan, dan hardening a11y selesai; E2E desktop Chrome/Edge, constrained-heap 512 MB, unit, serta regresi a11y/reflow 320/640 CSS px lulus; `firebase-tools@16.0.1` aktif dengan Java 25. QA Firefox, Safari/iOS, Android nyata, screen reader nyata, dan zoom 200% manual masih terbuka (lihat §7).
+**Tanggal:** 2026-12-18 (diperbarui 2026-12-19: upgrade `firebase-tools@16.0.1` + Java 25; 2026-12-20: hardening a11y, keyboard/ARIA, reduced motion, reflow 320/640 CSS px, dan CSP penuh enforced)
+**Cakupan:** hardening LKTech Tools (Color Studio, konverter gambar batch, PDF Composer, PDF Render Studio, Text & Data Formatter), audit dependency/lisensi, review privasi/CSP/asset caching, QA lintas browser/low-memory, hardening aksesibilitas, dan enforce CSP.
+**Status:** audit dependency/lisensi, review keamanan, CSP penuh enforced, dan hardening a11y selesai; E2E desktop Chrome/Edge, constrained-heap 512 MB, unit, serta regresi a11y/reflow 320/640 CSS px lulus; `firebase-tools@16.0.1` aktif dengan Java 25. QA Firefox, Safari/iOS, Android nyata, screen reader nyata, dan zoom 200% manual masih terbuka (lihat §7).
 
 ## 1. Audit dependency & kerentanan
 
@@ -54,7 +54,10 @@ Catatan kompatibilitas:
 - **Analytics aman:** event Tools di `src/lib/analytics.ts` hanya memakai slug tool, konteks/lokasi, bucket durasi, kode error, atau boolean bantuan — tanpa nama file, isi input/output, URL, atau hasil proses.
 - **Preferensi lokal:** `src/lib/tools-storage.ts` hanya menyimpan slug favorit/terakhir dan statistik pemakaian (`slug`, jumlah, waktu); tidak ada berkas, teks, hasil, atau nama file. Semua akses `localStorage` dibungkus `try/catch` dan fallback in-memory.
 - **Sentry konservatif:** `baseSentryOptions` tidak mengaktifkan `sendDefaultPii`, tidak memakai Session Replay, dan DSN opsional. Komponen tool tidak memanggil Sentry.
-- **CSP tetap report-only:** `next.config.ts` tetap mengirim `Content-Security-Policy-Report-Only` di produksi (bukan enforce penuh; menunggu nonce/hash + verifikasi runtime). `worker-src 'self' blob:` sudah tersedia untuk worker pdf.js; ditambahkan `'wasm-unsafe-eval'` di `script-src` untuk WASM lokal pdf.js/AVIF, tanpa membuka `'unsafe-eval'`. Assertion regresi ditambahkan di `scripts/csp-report.test.ts`.
+- **CSP penuh di-enforce:** `next.config.ts` kini mengirim `Content-Security-Policy` penuh di produksi (header `Content-Security-Policy-Report-Only` dihapus): `default-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'`, `object-src 'none'`, `form-action 'self'`, `manifest-src 'self'`, `worker-src 'self' blob:`, `script-src` dengan `'wasm-unsafe-eval'` + origin GA/Google/Vercel/Sentry tanpa `'unsafe-eval'`, `style-src 'self' 'unsafe-inline'`, `img-src`/`media-src`/`font-src` sesuai aset, `connect-src` untuk Firebase/GA/Vercel/Sentry/Cloudinary, `frame-src` termasuk `https://www.google.com` untuk embed peta `/kontak`, dan `report-uri /api/csp-report`. Origin loopback Firebase Emulator (`http://127.0.0.1:9099`, `http://127.0.0.1:8080`, `ws://127.0.0.1:8080`) hanya disisipkan bila build memakai `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR=1` (E2E auth); build produksi normal tidak membawa origin loopback.
+- **Nonce/hash inline belum dipakai:** Next 16 menyisipkan inline Flight/bootstrap script + JSON-LD dan React memakai inline style; nonce menuntut seluruh rute statis/ISR menjadi dinamis (tradeoff caching belum disetujui). `'unsafe-inline'` pada script/style adalah kompromi terdokumentasi; origin eksternal, `eval`, `object`, dan frame ancestor tetap dikunci/dilarang.
+- **Zod tanpa eval probe:** `src/lib/lead-schema.ts` memanggil `z.config({ jitless: true })` sebelum schema dibuat, sehingga chunk Kontak yang di-prefetch tidak memicu probe `new Function("")` dan `securitypolicyviolation` saat CSP tanpa `'unsafe-eval'`.
+- **Regresi CSP:** `scripts/csp-report.test.ts` mengunci header enforced, syarat origin emulator, dan zod jitless; `e2e/security-headers.spec.ts` memeriksa header build normal (tanpa report-only/loopback) dan nol `securitypolicyviolation` di 6 rute publik; `e2e/auth/tools-dashboard.spec.ts` memeriksa header CSP emulator dan nol violation di `/masuk` serta `/tools/ruang`.
 - **Asset caching:** worker/aset pdf.js (`public/pdfjs`, worker ±1,2 MB) dan codec AVIF (`public/avif-codec`, WASM ±3,4 MB) di-self-host melalui `predev`/`prebuild`, tanpa CDN. Tidak ditambahkan header cache immutable berumur panjang karena nama aset tidak ber-hash (risiko worker/WASM lama vs bundle baru setelah deploy); `/sw.js` tetap `no-store`. Chunk terbesar aplikasi yang ada di `.next/static/chunks` ±423 KB; worker/codec tetap aset terpisah, bukan bagian bundle awal route.
 
 ## 3. Sinkronisasi dokumentasi & batas publik
@@ -91,17 +94,18 @@ Catatan cakupan: reflow 320/640 CSS px adalah baseline otomatis WCAG 1.4.10 (set
 | `npx tsc --noEmit --incremental false` | lulus |
 | `npm run lint` (ESLint penuh) | lulus |
 | `npm run test:unit` | **1229/1229 lulus** |
+| `npm run test:csp` | **6/6 lulus** |
 | `npm run test:tools-pages` | **17/17 lulus** |
 | `npm run build` (Next 16.5.3, webpack) | lulus; warning circular chunk webpack dan log Next yang sudah diketahui |
 | `npm audit --omit=dev` | **0 kerentanan** |
 | `npm audit` (penuh) | 0 high/critical; **7 moderate dev-only** (`firebase-tools@16.0.1` chain) |
 | Emulator Auth+Firestore + seed (`firebase-tools@16.0.1`, OpenJDK 25.0.5.1) | lulus |
-| E2E publik via `npm run test:e2e` (`E2E_CHANNEL=chrome`) | **35/35 lulus** (termasuk 4 test a11y publik) |
+| E2E publik via `npm run test:e2e` (`E2E_CHANNEL=chrome`, build normal) | **36/36 lulus** (termasuk 2 test CSP enforced + 4 test a11y publik) |
 | E2E a11y publik (`e2e/tools-accessibility.spec.ts`, Chrome) | **4/4 lulus** |
 | E2E a11y publik (`e2e/tools-accessibility.spec.ts`, Edge `msedge`) | **4/4 lulus** |
-| E2E via `npm run test:e2e:auth` (Chrome, `E2E_CHANNEL=chrome`) | **28/28 lulus** (termasuk 2 test a11y workspace) |
-| E2E Auth Emulator — Edge 159.0.4402.55 (`msedge`, sebelum 2 test a11y workspace) | **26/26 lulus** |
-| E2E Auth Emulator — Chrome constrained heap 512 MB (sebelum 2 test a11y workspace) | **26/26 lulus** |
+| E2E via `npm run test:e2e:auth` (Chrome, `E2E_CHANNEL=chrome`, build emulator) | **29/29 lulus** (termasuk 2 test a11y workspace + 1 test CSP emulator) |
+| E2E Auth Emulator — Edge 159.0.4402.55 (`msedge`, sebelum 2 test a11y workspace + CSP) | **26/26 lulus** |
+| E2E Auth Emulator — Chrome constrained heap 512 MB (sebelum 2 test a11y workspace + CSP) | **26/26 lulus** |
 
 Catatan setup E2E lokal: `firebase-tools@16.0.1` wajib Java 25+; `JAVA_HOME` user diarahkan ke OpenJDK 25.0.5.1 dan `scripts/run-firebase-emulators.mjs` (dipanggil `npm run test:e2e:auth`) memprioritaskan `$JAVA_HOME/bin` agar tidak memakai JDK 21 di PATH sistem. `playwright.auth.config.ts` dan `playwright.config.ts` menerima `E2E_CHANNEL` opsional untuk browser sistem; config sementara `playwright.auth.local.config.ts` dihapus setelah QA. Build E2E tetap harus dibuat dengan env emulator (variabel `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_ADMIN_*`, `FIRESTORE_EMULATOR_HOST`) agar `NEXT_PUBLIC_*` ter-inline saat build.
 
@@ -111,17 +115,18 @@ Low-memory diuji dengan `--js-flags=--max-old-space-size=512` pada Chrome sistem
 
 1. **Critical/high produksi** pada Next, Zod, Firebase Admin/Sentry chain → 0 temuan produksi.
 2. **Vulnerable nested gRPC** (`@grpc/grpc-js@1.9.16`) → override `1.14.7`; E2E Auth+Firestore emulator menjalankan Firebase Admin SDK dan klien Firebase terhadap emulator tanpa regresi.
-3. **CSP belum sadar WASM** → `'wasm-unsafe-eval'` ditambahkan ke policy report-only dengan regression test, tanpa `'unsafe-eval'`.
+3. **CSP belum sadar WASM & masih report-only** → `'wasm-unsafe-eval'` ditambahkan ke policy dengan regression test, tanpa `'unsafe-eval'`; policy kemudian dipromosikan menjadi `Content-Security-Policy` enforced setelah audit runtime.
 4. **QA lintas browser desktop** → Chrome dan Edge sama-sama lulus seluruh 26 test E2E saat QA awal, termasuk Formatter, PDF Render Studio, PDF Composer, batch gambar, ZIP, auth, dan RBAC; setelah penambahan 2 test a11y workspace, Chrome lulus 28/28 dan suite publik Chrome lulus 35/35.
 5. **Uji memori rendah** → seluruh suite E2E lulus pada heap V8 512 MB.
 6. **Dev dependency `firebase-tools` tertahan di 15.40.0 (14 advisory, termasuk `tar` high)** → upgrade ke `firebase-tools@16.0.1` + JDK 25 dengan wrapper `JAVA_HOME`; advisory high hilang, tersisa 7 moderate dev-only, dan emulator/E2E tetap lulus.
 7. **Skip link workspace duplikat dan target salah (`#tools-main`)** → skip link lokal dihapus, `main` workspace dan halaman publik memakai `id="konten"` + `tabIndex={-1}`; skip link keyboard terverifikasi E2E.
 8. **Tab demo, label rentang PDF, fokus/kontras, reduced motion, drawer/loading** → roving tabindex + navigasi keyboard + panel `hidden`/ARIA valid; rentang PDF dipecah tanpa tombol bersarang; focus ring solid dan kontras teks dinaikkan; delay animasi/transisi dinolkan; backdrop drawer `aria-hidden`; loading `UserGuard` diumumkan; seluruhnya dilindungi test statis/E2E, dan reflow 320/640 CSS px bersih.
+9. **CSP masih report-only dan memicu pelanggaran tersembunyi** → audit runtime 24 rute menemukan probe `eval` zod (12 rute via prefetch chunk Kontak) dan iframe Google Maps `/kontak`; `z.config({ jitless: true })` + `frame-src https://www.google.com` menutup keduanya, policy penuh dipromosikan menjadi header enforced, origin emulator dibatasi ke build E2E (`NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR=1`), dan E2E publik/auth memverifikasi nol `securitypolicyviolation`.
 
 ## 7. Sisa QA / tindak lanjut (belum diklaim selesai)
 
 - **Firefox desktop, Safari macOS/iOS, dan Android Chrome nyata**: belum dijalankan; tidak ada browser sistem Firefox/Safari di mesin lokal dan unduhan browser Playwright tidak tersedia/timeout. Regresi a11y/reflow otomatis sudah lulus di Chrome/Edge, tetapi QA browser lain tetap perlu dijalankan saat environment tersedia (checklist §7.3 planning: canvas/clipboard/download/ZIP, picker gambar, PDF worker, AVIF fallback, cleanup memori, multi-file picker mobile).
 - **Screen reader nyata, zoom 200% browser, dan keyboard-only menyeluruh**: baseline otomatis sudah mencakup skip link, roving tabindex tab demo, drawer Escape + pemulihan fokus, label PDF, reflow 320/640 CSS px, dan reduced motion; smoke pembaca layar nyata, zoom 200% manual, dan uji keyboard-only menyeluruh tetap belum diklaim selesai.
-- **Enforce CSP penuh**: pindahkan `REPORT_ONLY_CSP` menjadi header enforce setelah nonce/hash dan verifikasi origin runtime selesai; sampai itu, policy hanya report-only.
+- **Nonce/hash CSP inline**: `'unsafe-inline'` pada `script-src`/`style-src` masih diperlukan untuk inline Flight script Next, JSON-LD, dan inline style React; migrasi ke nonce penuh menuntut seluruh rute statis/ISR menjadi dinamis (menurunkan caching) dan refactor inline style, jadi tetap dicatat sebagai peningkatan lanjutan, bukan blocker enforce saat ini.
 - **Advisory dev-only sisa `glob`/`minimatch` di `firebase-tools@16.0.1`**: pantau rilis `firebase-tools` berikutnya yang menaikkan `glob`/`minimatch`; jangan pakai `npm audit fix --force` karena hanya downgrade ke `13.11.2`.
 - **Review legal lisensi**: konfirmasi kewajiban LGPL untuk binary libvips jika server artifact didistribusikan, dan FSL untuk CLI Sentry build-time.

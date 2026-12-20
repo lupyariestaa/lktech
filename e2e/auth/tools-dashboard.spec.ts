@@ -882,6 +882,54 @@ test("PDF Composer menempatkan beberapa gambar per halaman", async ({ page }) =>
   await expect(page.getByRole("link", { name: "Unduh PDF" })).toHaveCount(0);
 });
 
+test("CSP enforced mengizinkan Firebase Emulator dan workspace tanpa pelanggaran", async ({
+  page,
+  request,
+}) => {
+  for (const path of ["/masuk", "/tools/ruang"]) {
+    const res = await request.get(path);
+    expect(res.status()).toBe(200);
+    const headers = res.headers();
+    const csp = headers["content-security-policy"];
+    expect(headers["content-security-policy-report-only"]).toBeUndefined();
+    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).toContain("http://127.0.0.1:9099");
+    expect(csp).toContain("http://127.0.0.1:8080");
+    expect(csp).toContain("ws://127.0.0.1:8080");
+  }
+
+  await page.addInitScript(() => {
+    const store = window as typeof window & {
+      __cspViolations?: Array<{ directive: string; blocked: string }>;
+    };
+    store.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      store.__cspViolations?.push({
+        directive: event.effectiveDirective || event.violatedDirective,
+        blocked: event.blockedURI,
+      });
+    });
+  });
+
+  const violations: Array<{ path: string; directive: string; blocked: string }> = [];
+  for (const path of ["/masuk", "/tools/ruang"]) {
+    await page.goto(path, { waitUntil: "domcontentloaded", timeout: 15_000 });
+    await page.waitForTimeout(700);
+    const found = await page.evaluate(
+      () =>
+        (
+          window as typeof window & {
+            __cspViolations?: Array<{ directive: string; blocked: string }>;
+          }
+        ).__cspViolations ?? [],
+    );
+    violations.push(...found.map((item) => ({ path, ...item })));
+  }
+
+  expect(violations).toEqual([]);
+});
+
 test("PDF Composer memilih semua, memutar, dan menghapus banyak gambar", async ({
   page,
 }) => {

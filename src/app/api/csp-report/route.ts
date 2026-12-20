@@ -12,8 +12,8 @@ const MAX_BODY_BYTES = 32 * 1024;
  * POST /api/csp-report — pengumpul laporan pelanggaran CSP (ADM-05).
  *
  * Endpoint PUBLIK (dipanggil browser, tanpa auth) yang menerima laporan
- * `Content-Security-Policy-Report-Only`. Berguna untuk mengumpulkan bukti
- * pelanggaran nyata sebelum CSP penuh di-*enforce*.
+ * pelanggaran CSP dari policy produksi yang sudah di-enforce. Berguna untuk
+ * mendeteksi regresi origin tanpa membocorkan path/query/token.
  *
  * Aman & hemat: muatan dibatasi, entri dibatasi, hanya **origin** yang dicatat
  * (path/query/token dibuang), dan selalu membalas `204` (browser mengabaikan

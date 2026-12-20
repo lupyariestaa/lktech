@@ -95,6 +95,13 @@ sebelum P1 selesai.
 > **enforced**; CSP penuh dikirim sebagai **Report-Only**. Baris baseline di
 > atas adalah kondisi saat audit, bukan kondisi sekarang. Lihat ADM-05.
 >
+> **Pembaruan 2026-12-20:** CSP penuh kini **enforced** sebagai
+> `Content-Security-Policy` (header report-only dihapus) dengan origin runtime
+> terverifikasi, `frame-src https://www.google.com`, zod `jitless`, dan origin
+> emulator hanya untuk build E2E auth (`NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR=1`).
+> `'unsafe-inline'` script/style tetap terdokumentasi sampai migrasi
+> nonce/dynamic rendering. Lihat ADM-05.
+>
 > **Verifikasi terkini (2026-10-24, `6f8bba1`):** build bersih **161/161**
 > halaman; `test:unit` **637/637**; E2E auth emulator **9/9** (termasuk gate
 > snapshot + restore nyata produk); E2E publik **24/24**; `tsc` dan lint lulus.
@@ -366,6 +373,26 @@ dibuang) lalu mencatatnya via `logEvent("csp_violation")`. Tujuannya: langkah
 **enforce penuh menjadi berbasis bukti**, bukan tebakan. Parser murni
 `src/lib/csp-report-pure.ts` + `test:csp` (6). Enforce penuh **masih** menunggu
 nonce/hash + verifikasi runtime; jangan di-*enforce* tanpa bukti tersebut.
+
+**Status implementasi (2026-12-20):** ✅ **Selesai (enforce penuh).**
+Audit runtime 24 rute menemukan dua pelanggaran nyata: probe `eval` zod di 12
+rute (chunk Kontak yang di-prefetch memanggil `Function("")`) dan iframe Google
+Maps di `/kontak`. `src/lib/lead-schema.ts` kini memanggil
+`z.config({ jitless: true })` sebelum schema dibuat, `frame-src` menambahkan
+`https://www.google.com`, dan `next.config.ts` mengirim policy penuh sebagai
+header `Content-Security-Policy` enforced di produksi (header report-only
+dihapus). Origin loopback Firebase Emulator (`http://127.0.0.1:9099`,
+`http://127.0.0.1:8080`, `ws://127.0.0.1:8080`) hanya disisipkan saat build
+memakai `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR=1`; build produksi normal tidak
+membawa origin loopback. `'wasm-unsafe-eval'` tetap ada untuk pdf.js/AVIF,
+tanpa `'unsafe-eval'`; `worker-src 'self' blob:` dipertahankan. Nonce/hash belum
+dipakai karena inline Flight script Next, JSON-LD, dan inline style React
+menuntut dynamic rendering untuk semua rute statis/ISR; `'unsafe-inline'`
+script/style adalah kompromi terdokumentasi. Regresi: `scripts/csp-report.test.ts`,
+`e2e/security-headers.spec.ts` (header build normal + nol
+`securitypolicyviolation` di 6 rute publik), dan test auth
+`e2e/auth/tools-dashboard.spec.ts` (CSP emulator + nol violation di `/masuk`
+dan `/tools/ruang`).
 
 **Bukti:**
 
