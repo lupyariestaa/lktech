@@ -71,6 +71,7 @@ test("CSP nonce unik per request dan dipakai script inline (JSON-LD)", async ({
 test("CSP enforced tidak menghasilkan securitypolicyviolation di rute publik", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await page.addInitScript(() => {
     const store = window as typeof window & {
       __cspViolations?: Array<{ directive: string; blocked: string }>;
@@ -85,7 +86,15 @@ test("CSP enforced tidak menghasilkan securitypolicyviolation di rute publik", a
   });
 
   const violations: Array<{ route: string; directive: string; blocked: string }> = [];
-  for (const route of ["/", "/produk", "/kontak", "/tools", "/tools/panduan", "/masuk"]) {
+  for (const route of [
+    "/",
+    "/produk",
+    "/kontak",
+    "/tools",
+    "/tools/panduan",
+    "/masuk",
+    "/admin/login",
+  ]) {
     await page.goto(route, { waitUntil: "domcontentloaded", timeout: 15_000 });
     await page.waitForTimeout(1000);
     const found = await page.evaluate(

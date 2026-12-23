@@ -1,6 +1,9 @@
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
+  browserSessionPersistence,
   connectAuthEmulator,
+  setPersistence,
   signInWithPopup,
   signOut,
   onAuthStateChanged,
@@ -39,6 +42,20 @@ export function onAuthChange(cb: (user: User | null) => void) {
     return () => {};
   }
   return onAuthStateChanged(auth, cb);
+}
+
+/**
+ * Atur persistensi sesi Firebase Auth sesuai checkbox "Pertahankan sesi masuk".
+ * `true` = tetap masuk setelah browser ditutup (local), `false` = hanya sesi
+ * tab/browser ini (session). Wajib dipanggil sebelum proses sign-in.
+ */
+export async function setAuthPersistence(remember: boolean) {
+  const auth = getClientAuth();
+  if (!auth) throw new Error("Firebase belum dikonfigurasi.");
+  await setPersistence(
+    auth,
+    remember ? browserLocalPersistence : browserSessionPersistence,
+  );
 }
 
 export async function signInWithGoogle(emailHint?: string) {

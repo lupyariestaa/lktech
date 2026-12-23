@@ -154,7 +154,7 @@ async function loginThroughGoogleEmulator(page: Page) {
       await popup.locator("#sign-in").click();
     }
     await popupClosed;
-    await expect(page.getByRole("heading", { name: "Masuk ke Akun" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Selamat Datang Kembali" })).toHaveCount(0);
     return;
   }
   throw new Error(`Google Auth Emulator popup tidak terbuka. ${lastError}`);
@@ -392,7 +392,7 @@ test("logout mengakhiri sesi dan mengembalikan guard login", async ({ page }) =>
   await page.getByRole("button", { name: "Buka menu tools" }).click();
   await page.getByRole("button", { name: "Keluar dari akun" }).click();
   await expect(page).toHaveURL(/\/masuk\?next=%2Ftools%2Fruang/);
-  await expect(page.getByRole("heading", { name: "Masuk ke Akun" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Selamat Datang Kembali" })).toBeVisible();
 });
 
 test("storage write failure tidak merusak sesi navigasi tool", async ({ page }) => {
