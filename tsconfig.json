@@ -118,6 +118,7 @@
     "scripts/nav-menu.test.ts",
     "scripts/admin-dashboard-dynamic.test.ts",
     "scripts/cache-wiring.test.ts",
+    "scripts/server-cache.test.ts",
     "scripts/admin-p1.test.ts",
     "scripts/admin-slug.test.ts",
     "scripts/broadcast-batch.test.ts",

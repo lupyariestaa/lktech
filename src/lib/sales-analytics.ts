@@ -17,6 +17,7 @@ import {
 import { ANALYTICS_TIMEZONE, computeCompletionRate, computePaymentConversion } from "@/lib/metrics-spec";
 import { loadExistingDocs, windowDayKeys, dayStartMsFromKey } from "@/lib/analytics-daily";
 import { mergeDailyAggregates } from "@/lib/analytics-daily-pure";
+import { getOrComputeCache, invalidateDashboardCache } from "@/lib/server-cache";
 
 export type {
   AnalyticsMode,
@@ -221,7 +222,8 @@ function buildEmptyAnalytics(days: number, mode: AnalyticsMode): SalesAnalytics 
 }
 
 /**
- * Cache memori singkat untuk `getSalesAnalytics` (mirip `getOrdersSummary`).
+ * Cache singkat `getSalesAnalytics` (Upstash lintas instance + fallback
+ * memori lokal; lihat `server-cache.ts`).
  *
  * Analitik menjalankan pemindaian `orders` (atau beberapa dokumen agregat) yang
  * relatif mahal; dashboard memanggilnya berkali-kali (kartu Kesehatan Bisnis +
@@ -231,12 +233,19 @@ function buildEmptyAnalytics(days: number, mode: AnalyticsMode): SalesAnalytics 
  * ganda saat beberapa panggilan bersamaan.
  */
 const ANALYTICS_TTL_MS = 120_000;
-const analyticsCache = new Map<string, { at: number; value: SalesAnalytics }>();
-const analyticsInflight = new Map<string, Promise<SalesAnalytics>>();
+
+function analyticsCacheKey(days: number, mode: AnalyticsMode): string {
+  return `sales-analytics:${days}:${mode}`;
+}
+
+/** Semua kunci analitik yang valid (dipakai untuk invalidasi penuh). */
+export const SALES_ANALYTICS_CACHE_KEYS: readonly string[] = ANALYTICS_RANGES.flatMap(
+  (days) => (["completed", "all"] as const).map((mode) => analyticsCacheKey(days, mode)),
+);
 
 /** Bersihkan cache analitik (dipanggil saat order dibuat/diubah/dihapus). */
-export function invalidateSalesAnalyticsCache(): void {
-  analyticsCache.clear();
+export async function invalidateSalesAnalyticsCache(): Promise<void> {
+  await invalidateDashboardCache([...SALES_ANALYTICS_CACHE_KEYS]);
 }
 
 /** Hitung analitik penjualan untuk `days` hari terakhir (dengan cache singkat). */
@@ -249,23 +258,11 @@ export async function getSalesAnalytics(opts?: {
     : 30;
   const mode: AnalyticsMode = opts?.mode === "all" ? "all" : "completed";
 
-  const key = `${days}:${mode}`;
-  const hit = analyticsCache.get(key);
-  if (hit && Date.now() - hit.at < ANALYTICS_TTL_MS) return hit.value;
-
-  const pending = analyticsInflight.get(key);
-  if (pending) return pending;
-
-  const p = computeSalesAnalytics(days, mode)
-    .then((value) => {
-      analyticsCache.set(key, { at: Date.now(), value });
-      return value;
-    })
-    .finally(() => {
-      analyticsInflight.delete(key);
-    });
-  analyticsInflight.set(key, p);
-  return p;
+  return getOrComputeCache(
+    analyticsCacheKey(days, mode),
+    ANALYTICS_TTL_MS,
+    () => computeSalesAnalytics(days, mode),
+  );
 }
 
 /** Inti perhitungan analitik (dipakai `getSalesAnalytics` yang ber-cache). */

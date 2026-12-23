@@ -28,7 +28,13 @@ import type { SiteSettings } from "@/lib/settings-types";
  * Catatan: `SearchAction` menunjuk ke `/blog?q=` (satu-satunya endpoint pencarian
  * publik saat ini).
  */
-export function StructuredData({ settings }: { settings: SiteSettings }) {
+export function StructuredData({
+  settings,
+  nonce,
+}: {
+  settings: SiteSettings;
+  nonce?: string;
+}) {
   // Override SEO dari dashboard (gap G1) — jaga konsistensi deskripsi JSON-LD
   // dengan metadata root layout.
   const seo = resolveSeo(settings.seo);
@@ -110,6 +116,7 @@ export function StructuredData({ settings }: { settings: SiteSettings }) {
   return (
     <script
       type="application/ld+json"
+      nonce={nonce}
       // Serializer men-escape `</script>` & karakter pemutus script lainnya.
       dangerouslySetInnerHTML={{ __html: jsonLdString([business, website]) }}
     />

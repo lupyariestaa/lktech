@@ -24,6 +24,7 @@ import {
 } from "@/lib/projects";
 import { getPortfolioMediaMap } from "@/lib/portfolio-media";
 import { jsonLdString } from "@/lib/structured-data-pure";
+import { getCspNonce } from "@/lib/csp-nonce";
 import { getSiteSettings } from "@/lib/settings";
 import { waLink, WA_MESSAGES } from "@/lib/whatsapp";
 import { SITE } from "@/lib/site";
@@ -73,6 +74,7 @@ export default async function ProjectDetailPage({
 }: {
   params: Promise<Params>;
 }) {
+  const nonce = await getCspNonce();
   const { slug } = await params;
   const project = await getProjectBySlug(slug);
   if (!project) notFound();
@@ -117,6 +119,7 @@ export default async function ProjectDetailPage({
       {/* JSON-LD: CreativeWork + BreadcrumbList */}
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{
           __html: jsonLdString([
             {

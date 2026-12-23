@@ -8,6 +8,7 @@ import { getArticleCategoryList, getArticlesByCategory } from "@/lib/articles";
 import { parseListQuery } from "@/lib/article-ui";
 import { resolveLabelFromSlug, taxonomySlug } from "@/lib/article-types";
 import { jsonLdString } from "@/lib/structured-data-pure";
+import { getCspNonce } from "@/lib/csp-nonce";
 import { SITE } from "@/lib/site";
 
 type Params = { category: string };
@@ -52,6 +53,7 @@ export default async function BlogCategoryPage({
   params: Promise<Params>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const nonce = await getCspNonce();
   const { category } = await params;
   const sp = await searchParams;
   const categories = await getArticleCategoryList();
@@ -93,10 +95,12 @@ export default async function BlogCategoryPage({
     <>
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }}
       />
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd) }}
       />
 

@@ -22,7 +22,7 @@ import {
   type OrdersSort,
 } from "@/lib/orders-filter-pure";
 import { dayKeyInTz as analyticsDayKey, dropDayAggregate } from "@/lib/analytics-daily";
-import { invalidateSalesAnalyticsCache } from "@/lib/sales-analytics";
+import { SALES_ANALYTICS_CACHE_KEYS } from "@/lib/sales-analytics";
 import {
   invalidateCouponStatsCache,
   restoreCouponUsageInTransaction,
@@ -35,6 +35,7 @@ import {
 } from "@/lib/stock";
 import { shouldReleaseStock } from "@/lib/stock-pure";
 import { adjustUserOrderCount } from "@/lib/user-profile";
+import { getOrComputeCache, invalidateDashboardCache } from "@/lib/server-cache";
 
 const COLLECTION = "orders";
 
@@ -89,7 +90,7 @@ export async function createOrder(
   }
 
   const ref = await db.collection(COLLECTION).add(payload);
-  invalidateOrderDerivedCaches();
+  await invalidateOrderDerivedCaches();
   invalidateAnalyticsForOrder(nowISO);
   return normalizeOrder({ ...payload, id: ref.id, createdAtISO: nowISO });
 }
@@ -169,16 +170,15 @@ export type OrdersSummary = {
  * - Count per status via count() aggregation (tanpa unduh dokumen).
  * - Omzet pesanan "selesai": utamakan SUM aggregation (server-side); fallback ke
  *   proyeksi `select("total")` bila versi SDK/emulator tak mendukung.
- * - OR-C2: hasil di-CACHE singkat (in-memory + TTL) & di-dedupe antar-panggilan
- *   bersamaan, karena ringkasan dipanggil sering (sidebar polling + tiap ubah
- *   status). TTL kecil menjaga data tetap segar.
+ * - OR-C2: hasil di-CACHE singkat (Upstash lintas instance + fallback memori
+ *   lokal) & di-dedupe antar-panggilan bersamaan, karena ringkasan dipanggil
+ *   sering (sidebar polling + tiap ubah status). TTL kecil menjaga data segar.
  */
 const SUMMARY_TTL_MS = 60_000;
-let summaryCache: { at: number; value: OrdersSummary } | null = null;
-let summaryInflight: Promise<OrdersSummary> | null = null;
+const SUMMARY_CACHE_KEY = "orders:summary";
 
-export function invalidateOrdersSummaryCache(): void {
-  summaryCache = null;
+export async function invalidateOrdersSummaryCache(): Promise<void> {
+  await invalidateDashboardCache([SUMMARY_CACHE_KEY]);
 }
 
 /**
@@ -187,11 +187,10 @@ export function invalidateOrdersSummaryCache(): void {
  * menjaga hitungan tetap segar, dan mutasi pesanan meng-invalidate langsung.
  */
 const ATTENTION_TTL_MS = 60_000;
-let attentionCache: { at: number; value: AttentionSummary } | null = null;
-let attentionInflight: Promise<AttentionSummary> | null = null;
+const ATTENTION_CACHE_KEY = "orders:attention";
 
-export function invalidateOrdersAttentionCache(): void {
-  attentionCache = null;
+export async function invalidateOrdersAttentionCache(): Promise<void> {
+  await invalidateDashboardCache([ATTENTION_CACHE_KEY]);
 }
 
 /**
@@ -199,10 +198,13 @@ export function invalidateOrdersAttentionCache(): void {
  * Dipanggil setiap kali pesanan dibuat/diubah/dihapus agar dashboard langsung
  * menampilkan angka terbaru tanpa menunggu TTL.
  */
-function invalidateOrderDerivedCaches(): void {
-  invalidateOrdersSummaryCache();
-  invalidateOrdersAttentionCache();
-  invalidateSalesAnalyticsCache();
+async function invalidateOrderDerivedCaches(): Promise<void> {
+  // Satu panggilan agar invalidasi Upstash cukup satu pipeline (hemat RTT).
+  await invalidateDashboardCache([
+    SUMMARY_CACHE_KEY,
+    ATTENTION_CACHE_KEY,
+    ...SALES_ANALYTICS_CACHE_KEYS,
+  ]);
 }
 
 export async function getOrdersSummary(
@@ -222,14 +224,6 @@ export async function getOrdersSummary(
   };
   const db = getAdminDb();
   if (!db) return empty;
-
-  const now = Date.now();
-  if (!opts.bypassCache) {
-    if (summaryCache && now - summaryCache.at < SUMMARY_TTL_MS) {
-      return summaryCache.value;
-    }
-    if (summaryInflight) return summaryInflight;
-  }
 
   const compute = async (): Promise<OrdersSummary> => {
     const col = db.collection(COLLECTION);
@@ -282,16 +276,9 @@ export async function getOrdersSummary(
     };
   };
 
-  const p = compute()
-    .then((value) => {
-      summaryCache = { at: Date.now(), value };
-      return value;
-    })
-    .finally(() => {
-      summaryInflight = null;
-    });
-  summaryInflight = p;
-  return p;
+  return getOrComputeCache(SUMMARY_CACHE_KEY, SUMMARY_TTL_MS, compute, {
+    bypassCache: opts.bypassCache,
+  });
 }
 
 /** Opsi paginasi/filter daftar pesanan admin. */
@@ -606,14 +593,6 @@ export async function getOrdersAttentionSummary(
   const db = getAdminDb();
   if (!db) return empty;
 
-  const nowMs = Date.now();
-  if (!opts.bypassCache) {
-    if (attentionCache && nowMs - attentionCache.at < ATTENTION_TTL_MS) {
-      return attentionCache.value;
-    }
-    if (attentionInflight) return attentionInflight;
-  }
-
   const compute = async (): Promise<AttentionSummary> => {
     try {
       // Sprint 8/O-05: pindai SELURUH koleksi secara bertahap (bukan hanya 500
@@ -638,16 +617,9 @@ export async function getOrdersAttentionSummary(
     }
   };
 
-  const p = compute()
-    .then((value) => {
-      attentionCache = { at: Date.now(), value };
-      return value;
-    })
-    .finally(() => {
-      attentionInflight = null;
-    });
-  attentionInflight = p;
-  return p;
+  return getOrComputeCache(ATTENTION_CACHE_KEY, ATTENTION_TTL_MS, compute, {
+    bypassCache: opts.bypassCache,
+  });
 }
 
 /**
@@ -725,7 +697,7 @@ export async function updateOrderStatus(
     return { previousStatus, changed: true, stockReleased: releaseStock };
   });
   if (result.changed) {
-    invalidateOrderDerivedCaches();
+    await invalidateOrderDerivedCaches();
     invalidateAnalyticsForOrder(createdAtISO);
     if (result.stockReleased) invalidateProductStockCache();
 
@@ -1042,7 +1014,7 @@ export async function markOrderPaid(
       return { applied: true, order, countDelta };
     });
     if (result.applied) {
-      invalidateOrderDerivedCaches();
+      await invalidateOrderDerivedCaches();
       invalidateAnalyticsForOrder(result.order?.createdAt);
       // O-02: sesuaikan `orderCount` (best-effort, di luar transaksi).
       if (result.order?.uid && result.countDelta) {
@@ -1101,7 +1073,7 @@ export async function resolveLatePayment(
 
   // Panel "butuh perhatian" di-cache singkat — segarkan agar kasus yang baru
   // ditandai selesai langsung hilang dari hitungan.
-  if (result.ok) invalidateOrdersAttentionCache();
+  if (result.ok) await invalidateOrdersAttentionCache();
   return result;
 }
 
@@ -1270,9 +1242,9 @@ export async function deleteOrder(
   });
 
   if (result.ok) {
-    invalidateOrderDerivedCaches();
+    await invalidateOrderDerivedCaches();
     invalidateAnalyticsForOrder(result.createdAtISO);
-    if (result.couponRestored) invalidateCouponStatsCache();
+    if (result.couponRestored) await invalidateCouponStatsCache();
     if (result.stockReleased) invalidateProductStockCache();
     // O-02: order lunas yang dihapus mengurangi `orderCount` (best-effort).
     if (result.uid && isPaidStatus(result.status)) {
@@ -1381,7 +1353,7 @@ export async function markOrderExpired(
       };
     });
     if (result.applied) {
-      invalidateOrderDerivedCaches();
+      await invalidateOrderDerivedCaches();
       invalidateAnalyticsForOrder(result.order?.createdAt);
       if (result.order?.stockReleasedAtISO) invalidateProductStockCache();
     }

@@ -19,8 +19,15 @@ test("header proteksi clickjacking, CSP penuh enforced, dan HSTS", async ({ requ
   expect(csp).toContain("form-action 'self'");
   expect(csp).toContain("manifest-src 'self'");
   expect(csp).toContain("worker-src 'self' blob:");
-  expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+  // Script memakai nonce per request + strict-dynamic; inline tanpa nonce ditolak.
+  const scriptSrc = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("script-src "));
+  expect(scriptSrc).toBeTruthy();
+  expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9+/=]+'/);
+  expect(scriptSrc).toContain("'strict-dynamic'");
+  expect(scriptSrc).toContain("'wasm-unsafe-eval'");
+  expect(scriptSrc).not.toContain("'unsafe-inline'");
   expect(csp).not.toContain("'unsafe-eval'");
+  expect(csp).toContain("style-src 'self' 'unsafe-inline'");
   expect(csp).toContain("connect-src 'self'");
   expect(csp).toContain("frame-src 'self'");
   expect(csp).toContain("https://www.google.com");
@@ -33,6 +40,32 @@ test("header proteksi clickjacking, CSP penuh enforced, dan HSTS", async ({ requ
 
   expect(headers["strict-transport-security"]).toContain("max-age=31536000");
   expect(headers["x-content-type-options"]).toBe("nosniff");
+});
+
+test("CSP nonce unik per request dan dipakai script inline (JSON-LD)", async ({
+  request,
+}) => {
+  const nonceOf = (csp: string | undefined): string | undefined =>
+    /'nonce-([^']+)'/.exec(csp ?? "")?.[1];
+
+  const resA = await request.get("/");
+  const resB = await request.get("/");
+  const nonceA = nonceOf(resA.headers()["content-security-policy"]);
+  const nonceB = nonceOf(resB.headers()["content-security-policy"]);
+
+  expect(nonceA).toBeTruthy();
+  expect(nonceB).toBeTruthy();
+  expect(nonceA).not.toBe(nonceB);
+
+  const html = await resA.text();
+  const escaped = (nonceA ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  expect(html).toContain(`nonce="${nonceA}"`);
+  expect(html).toMatch(
+    new RegExp(
+      `<script(?=[^>]*type="application/ld\\+json")(?=[^>]*nonce="${escaped}")`,
+      "i",
+    ),
+  );
 });
 
 test("CSP enforced tidak menghasilkan securitypolicyviolation di rute publik", async ({

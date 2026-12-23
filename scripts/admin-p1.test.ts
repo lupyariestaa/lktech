@@ -110,15 +110,21 @@ test("ADM-12: snapshot dipecah per chunk & impor memakai batch + fallback", () =
   assert.match(backupRoute, /Sentry\.captureMessage/);
 });
 
-test("ADM-05: CSP penuh di-enforce di produksi", () => {
+test("ADM-05: CSP penuh di-enforce di produksi (nonce via Proxy)", () => {
   const config = read("next.config.ts");
-  assert.match(config, /value: isProd \? PRODUCTION_CSP : MINIMAL_CSP/);
-  assert.doesNotMatch(config, /Content-Security-Policy-Report-Only/);
-  assert.match(config, /default-src 'self'/);
-  assert.match(config, /connect-src 'self'/);
+  const csp = read("src/lib/csp.ts");
+  const proxy = read("src/proxy.ts");
+  // CSP tidak lagi statis di next.config; dibangun per request di Proxy.
+  assert.doesNotMatch(config, /key:\s*"Content-Security-Policy"/);
+  assert.doesNotMatch(csp, /Content-Security-Policy-Report-Only/);
+  assert.doesNotMatch(proxy, /Content-Security-Policy-Report-Only/);
+  assert.match(proxy, /requestHeaders\.set\("x-nonce", nonce\)/);
+  assert.match(proxy, /buildCsp\(nonce, true\)/);
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /connect-src 'self'/);
   // Kebijakan lama yang memblokir frame tetap dipertahankan.
-  assert.match(config, /frame-ancestors 'none'/);
-  assert.match(config, /https:\/\/www\.google\.com/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /https:\/\/www\.google\.com/);
 });
 
 test("ADM-07: kuota broadcast menolak kelebihan & alarm tepat di ambang", () => {

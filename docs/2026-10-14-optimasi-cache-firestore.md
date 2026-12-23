@@ -71,12 +71,21 @@ Handler (bukan Server Action) gunakan `{ expire: 0 }` untuk invalidasi langsung
 (`CACHE_TAGS.settings|content|articles|products|projects|promos`), plus
 `REVALIDATE_NOW` dan `ALL_CACHE_TAGS`.
 
-### 3e. Cache TTL singkat untuk analitik
+### 3e. Cache TTL singkat untuk analitik & dashboard
 
 `getSalesAnalytics()` (pemindaian `orders` relatif mahal, dipanggil berkali-kali
-di dashboard) diberi **cache memori** TTL 120s + dedupe `inflight`, meniru pola
+di dashboard) diberi **cache TTL singkat** 120s + dedupe `inflight`, meniru pola
 `getOrdersSummary`. Cache dibersihkan (`invalidateSalesAnalyticsCache()`)
 setiap order dibuat/diubah/dihapus → aksi admin langsung tercermin.
+
+> **Pembaruan 2026-12-23:** cache dashboard/analitik (`sales-analytics`,
+> `orders:summary`, `orders:attention`, `coupons:stats`, `admin-users:summary`)
+> kini memakai **Upstash Redis REST lintas instance** bila
+> `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` terisi, dengan fallback
+> otomatis ke cache memori lokal + circuit breaker 30 dtk. Invalidasi menjadi
+> async dan di-`await`; tombol "Bersihkan cache" menghapus namespace
+> `lktech:cache:v1:*` lewat index set. Detail:
+> [`2026-12-23-csp-nonce-dan-cache-dashboard.md`](2026-12-23-csp-nonce-dan-cache-dashboard.md).
 
 ### 3f. Yang SENGAJA tidak di-cache
 

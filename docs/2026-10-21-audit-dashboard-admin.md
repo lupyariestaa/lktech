@@ -102,6 +102,13 @@ sebelum P1 selesai.
 > `'unsafe-inline'` script/style tetap terdokumentasi sampai migrasi
 > nonce/dynamic rendering. Lihat ADM-05.
 >
+> **Pembaruan 2026-12-23:** CSP script kini memakai **nonce 128-bit unik per
+> request** via `src/proxy.ts` + `'strict-dynamic'` (tanpa `'unsafe-inline'`
+> script), dibangun di `src/lib/csp.ts`; `style-src 'unsafe-inline'` tetap.
+> Cache dashboard/analitik dipindah ke Upstash Redis lintas instance dengan
+> fallback memori. Lihat ADM-05 dan
+> [`2026-12-23-csp-nonce-dan-cache-dashboard.md`](2026-12-23-csp-nonce-dan-cache-dashboard.md).
+>
 > **Verifikasi terkini (2026-10-24, `6f8bba1`):** build bersih **161/161**
 > halaman; `test:unit` **637/637**; E2E auth emulator **9/9** (termasuk gate
 > snapshot + restore nyata produk); E2E publik **24/24**; `tsc` dan lint lulus.
@@ -393,6 +400,16 @@ script/style adalah kompromi terdokumentasi. Regresi: `scripts/csp-report.test.t
 `securitypolicyviolation` di 6 rute publik), dan test auth
 `e2e/auth/tools-dashboard.spec.ts` (CSP emulator + nol violation di `/masuk`
 dan `/tools/ruang`).
+
+**Status implementasi (2026-12-23):** ✅ **Nonce per request.** Header CSP
+dipindah dari `next.config.ts` ke Proxy (`src/lib/csp.ts`): setiap request
+mendapat nonce 128-bit unik + `'strict-dynamic'`, dikirim di header request
+(`x-nonce` + CSP, dibaca Next untuk auto-nonce script framework) dan response.
+Script inline aplikasi (JSON-LD, GA) membawa nonce; `style-src 'unsafe-inline'`
+dipertahankan untuk atribut style React/framer-motion. Semua rute dirender
+dinamis (data publik tetap `unstable_cache`). Cache agregat dashboard pindah ke
+Upstash Redis lintas instance (`src/lib/server-cache.ts`). Detail + gate:
+[`2026-12-23-csp-nonce-dan-cache-dashboard.md`](2026-12-23-csp-nonce-dan-cache-dashboard.md).
 
 **Bukti:**
 

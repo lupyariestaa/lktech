@@ -19,6 +19,7 @@ import type {
   AdminUsersSummary,
   UserProfile,
 } from "@/lib/user-types";
+import { getOrComputeCache, invalidateDashboardCache } from "@/lib/server-cache";
 
 /**
  * Data layer admin "Kelola User".
@@ -371,37 +372,43 @@ export async function getAdminUsersSummary(): Promise<AdminUsersSummary> {
   const db = getAdminDb();
   if (!db) return empty;
 
-  if (summaryCache && summaryCache.expiresAt > Date.now()) {
-    return { ...summaryCache.value };
-  }
+  const summary = await getOrComputeCache(
+    ADMIN_USERS_SUMMARY_CACHE_KEY,
+    SUMMARY_TTL_MS,
+    async () => {
+      const [users, aggs] = await Promise.all([
+        fetchAllUsers(db),
+        fetchOrderAggregates(db),
+      ]);
 
-  const [users, aggs] = await Promise.all([
-    fetchAllUsers(db),
-    fetchOrderAggregates(db),
-  ]);
+      const cutoff = Date.now() - THIRTY_DAYS_MS;
+      let newLast30Days = 0;
+      let withOrders = 0;
 
-  const cutoff = Date.now() - THIRTY_DAYS_MS;
-  let newLast30Days = 0;
-  let withOrders = 0;
+      for (const u of users) {
+        const created = u.createdAt ? new Date(u.createdAt).getTime() : 0;
+        if (created && created >= cutoff) newLast30Days += 1;
+        const agg = aggs.get(u.uid);
+        if ((agg?.paidCount ?? 0) > 0) withOrders += 1;
+      }
 
-  for (const u of users) {
-    const created = u.createdAt ? new Date(u.createdAt).getTime() : 0;
-    if (created && created >= cutoff) newLast30Days += 1;
-    const agg = aggs.get(u.uid);
-    if ((agg?.paidCount ?? 0) > 0) withOrders += 1;
-  }
-
-  const summary = {
-    total: users.length,
-    newLast30Days,
-    withOrders,
-    withoutOrders: users.length - withOrders,
-  };
-  summaryCache = { value: summary, expiresAt: Date.now() + SUMMARY_TTL_MS };
+      return {
+        total: users.length,
+        newLast30Days,
+        withOrders,
+        withoutOrders: users.length - withOrders,
+      };
+    },
+  );
   return { ...summary };
 }
 
-let summaryCache: { value: AdminUsersSummary; expiresAt: number } | null = null;
+const ADMIN_USERS_SUMMARY_CACHE_KEY = "admin-users:summary";
+
+/** Bersihkan cache ringkasan user (dipakai "Bersihkan cache" / mutasi terkait). */
+export async function invalidateAdminUsersSummaryCache(): Promise<void> {
+  await invalidateDashboardCache([ADMIN_USERS_SUMMARY_CACHE_KEY]);
+}
 
 /** Detail user + daftar pesanannya (untuk dialog detail admin). */
 export async function getAdminUserDetail(uid: string): Promise<{

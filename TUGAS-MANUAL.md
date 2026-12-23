@@ -100,7 +100,7 @@ Pilih sesuai kebutuhan. Isi → Vercel → **Redeploy**.
 - [ ] `GSC_SERVICE_ACCOUNT` (JSON service account 1 baris) + `GSC_SITE_URL` — panel `/admin/seo`. ⏭️ Ditunda (butuh Google Cloud, menunggu kartu verifikasi).
 - [ ] `GA4_SERVICE_ACCOUNT` (JSON service account 1 baris) + `GA4_PROPERTY_ID` (ID numerik) — panel GA4 di `/admin/seo`. Opsional: `GA4_CONVERSION_EVENTS` (maks 3 nama event, dipisah koma). ⏭️ Kredensial terpisah dari GSC; butuh akses Viewer pada properti GA4.
 - [ ] `SEO_DISABLED_FEATURES` — kill switch fitur SEO (`gsc`/`audit`/`ga4`, dipisah koma). Kosong = semua aktif. Opsional; dipakai untuk mematikan fitur tanpa redeploy kode (fase D7).
-- [x] `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` - rate-limit lintas-instance (memperkuat anti-enumeration kupon KP-M4). ✅ Terpasang (2026-10-15).
+- [x] `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` — rate-limit lintas-instance (memperkuat anti-enumeration kupon KP-M4) + sejak 2026-12-23 cache dashboard/analitik lintas-instance (TTL 60–120 dtk, fallback memori). ✅ Terpasang (2026-10-15); verifikasi status di `/admin/settings` > Lanjutan & Sistem setelah deploy.
 - [ ] `BROADCAST_DAILY_QUOTA` - batas email broadcast per hari (zona Asia/Jakarta). Kosong/0 = nonaktif; bila diisi, pengiriman ditolak saat melewati batas dan Sentry menerima alarm di 80%.
 - [ ] `WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` - notifikasi WhatsApp (Meta Business).
 
@@ -185,3 +185,4 @@ sudah terpasang & **fail-safe** (menolak semua request bila secret belum diisi).
 | 2026-10-14 | **M6 ✅ Selesai** — Firestore Rules deny-all terbaru dipublish. |
 | 2026-10-15 | **M4 🔄 Sebagian** — GA4 (`G-HQDT6937K4`) + Upstash terpasang; GSC API ditunda (butuh Google Cloud). |
 | 2026-10-26 | **M7 ditambahkan** — aktifkan webhook Resend (`EM-P2`); kode fail-safe sudah terpasang, butuh signing secret + domain terverifikasi (M3). |
+| 2026-12-23 | **M4** — env Upstash yang sudah terpasang kini juga dipakai cache dashboard/analitik lintas instance; cek mode di Settings > Lanjutan & Sistem. |

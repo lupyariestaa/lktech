@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, MessageCircle, Ticket } from "lucide-react";
 import { PageHero } from "@/components/page-hero";
 import { jsonLdString } from "@/lib/structured-data-pure";
+import { getCspNonce } from "@/lib/csp-nonce";
 import { PromoList } from "@/components/promo-list";
 import { CtaContact } from "@/components/sections/cta-contact";
 import { TrackedWaButton } from "@/components/tracked-wa-button";
@@ -29,6 +30,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PromoPage() {
+  const nonce = await getCspNonce();
   const [promos, settings] = await Promise.all([
     listPublicPromos(),
     getSiteSettings(),
@@ -47,6 +49,7 @@ export default async function PromoPage() {
     <>
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }}
       />
 

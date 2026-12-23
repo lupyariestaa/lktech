@@ -174,9 +174,26 @@ export async function syncMayarWebhookUrl(): Promise<{
   return adminFetch("/api/admin/payments/webhook", { method: "POST" });
 }
 
+/** Status mode cache dashboard server (tanpa rahasia/URL). */
+export type CacheStatus = {
+  mode: "upstash" | "memory";
+  configured: boolean;
+  memoryEntries: number;
+};
+
+/** Ambil status mode cache dashboard (Upstash terdistribusi vs memori lokal). */
+export async function fetchCacheStatus(): Promise<CacheStatus> {
+  return adminFetch<CacheStatus>("/api/admin/settings/cache");
+}
+
+export type ClearCacheResponse = {
+  ok: boolean;
+  cache: CacheStatus & { clearedKeys: number; upstreamOk: boolean };
+};
+
 /** Bersihkan cache internal (fase S6). */
-export async function clearCache(): Promise<void> {
-  await adminFetch<{ ok: boolean }>("/api/admin/settings/cache", { method: "POST" });
+export async function clearCache(): Promise<ClearCacheResponse> {
+  return adminFetch<ClearCacheResponse>("/api/admin/settings/cache", { method: "POST" });
 }
 
 /* ---- SEO / Search Console (fase S6) ---- */

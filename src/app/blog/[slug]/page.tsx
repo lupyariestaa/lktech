@@ -17,6 +17,7 @@ import { ArticleViewTracker } from "@/components/blog/article-view-tracker";
 import { ArticleSidebar } from "@/components/blog/article-sidebar";
 import { NewsletterForm } from "@/components/newsletter-form";
 import { jsonLdString } from "@/lib/structured-data-pure";
+import { getCspNonce } from "@/lib/csp-nonce";
 import {
   getArticleSlugs,
   getArticles,
@@ -79,6 +80,7 @@ export default async function ArticleDetailPage({
 }: {
   params: Promise<Params>;
 }) {
+  const nonce = await getCspNonce();
   const { slug } = await params;
   const resolved = await resolveArticleSlug(slug);
   if (!resolved) notFound();
@@ -154,10 +156,12 @@ export default async function ArticleDetailPage({
     <>
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }}
       />
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd) }}
       />
 

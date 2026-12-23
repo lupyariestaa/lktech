@@ -40,6 +40,7 @@ import {
   type CouponAnalyticsRow,
   type CampaignGlobalStat,
 } from "@/lib/coupon-analytics-pure";
+import { getOrComputeCache, invalidateDashboardCache } from "@/lib/server-cache";
 
 const COLLECTION = "coupons";
 /** Subkoleksi pencatatan pemakaian per user (sumber kebenaran `limitPerUser`). */
@@ -618,7 +619,7 @@ export async function redeemCoupon(
         { merge: true },
       );
     });
-    invalidateCouponStatsCache();
+    await invalidateCouponStatsCache();
     return { ok: true };
   } catch (err) {
     const reason = err instanceof Error ? err.message : "redeem_failed";
@@ -647,7 +648,7 @@ export async function restoreCouponUsage(
     await db.runTransaction((tx) =>
       restoreCouponUsageInTransaction(tx, id, uid),
     );
-    invalidateCouponStatsCache();
+    await invalidateCouponStatsCache();
     return true;
   } catch (err) {
     console.error("[coupons] gagal mengembalikan kuota kupon:", err);
@@ -811,44 +812,46 @@ export type { CouponStat } from "@/lib/coupon-pure";
  * memiliki snapshot `coupon`. Best-effort — mengembalikan map kosong bila
  * Admin SDK tak tersedia.
  *
- * OR-C3: hasil di-CACHE singkat (in-memory + TTL) karena memuat seluruh koleksi
- * `orders`; dipanggil berulang oleh halaman kupon.
+ * OR-C3: hasil di-CACHE singkat (Upstash lintas instance + fallback memori
+ * lokal; lihat `server-cache.ts`) karena memuat seluruh koleksi `orders`;
+ * dipanggil berulang oleh halaman kupon.
  */
 const COUPON_STATS_TTL_MS = 60_000;
-let couponStatsCache: { at: number; value: Record<string, CouponStat> } | null = null;
+const COUPON_STATS_CACHE_KEY = "coupons:stats";
 
-export function invalidateCouponStatsCache(): void {
-  couponStatsCache = null;
+export async function invalidateCouponStatsCache(): Promise<void> {
+  await invalidateDashboardCache([COUPON_STATS_CACHE_KEY]);
 }
 
 export async function getCouponStats(
   opts: { bypassCache?: boolean } = {},
 ): Promise<Record<string, CouponStat>> {
-  const now = Date.now();
-  if (!opts.bypassCache && couponStatsCache && now - couponStatsCache.at < COUPON_STATS_TTL_MS) {
-    return couponStatsCache.value;
-  }
-
   const db = getAdminDb();
   if (!db) return {};
-  try {
-    const snap = await db
-      .collection("orders")
-      .select("status", "coupon")
-      .get();
 
-    // Agregasi MURNI (teruji — audit K9).
-    const rows = snap.docs.map((doc) => ({
-      status: String(doc.get("status") ?? ""),
-      coupon: doc.get("coupon") as CouponStatRow["coupon"],
-    }));
-    const stats = aggregateCouponStats(rows);
-    couponStatsCache = { at: Date.now(), value: stats };
-    return stats;
-  } catch (err) {
-    console.error("[coupons] gagal menghitung statistik kupon:", err);
-    return {};
-  }
+  return getOrComputeCache(
+    COUPON_STATS_CACHE_KEY,
+    COUPON_STATS_TTL_MS,
+    async () => {
+      try {
+        const snap = await db
+          .collection("orders")
+          .select("status", "coupon")
+          .get();
+
+        // Agregasi MURNI (teruji — audit K9).
+        const rows = snap.docs.map((doc) => ({
+          status: String(doc.get("status") ?? ""),
+          coupon: doc.get("coupon") as CouponStatRow["coupon"],
+        }));
+        return aggregateCouponStats(rows);
+      } catch (err) {
+        console.error("[coupons] gagal menghitung statistik kupon:", err);
+        return {};
+      }
+    },
+    { bypassCache: opts.bypassCache },
+  );
 }
 
 /** Buang field `undefined` agar aman ditulis ke Firestore. */

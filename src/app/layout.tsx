@@ -18,6 +18,7 @@ import { CartProvider } from "@/components/cart-provider";
 import { CartDraftSync } from "@/components/cart-draft-sync";
 import { WishlistProvider } from "@/components/wishlist-provider";
 import { PwaRegister } from "@/components/pwa-register";
+import { getCspNonce } from "@/lib/csp-nonce";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -137,6 +138,9 @@ export default async function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   const settings = await getSiteSettings();
   const content = await getSiteContent();
+  // Nonce CSP dari Proxy: dibaca di root layout agar seluruh halaman dirender
+  // dinamis (syarat nonce) dan diteruskan ke script inline aplikasi.
+  const nonce = await getCspNonce();
 
   return (
     <html lang="id" className={`${inter.variable} ${spaceGrotesk.variable}`}>
@@ -154,7 +158,7 @@ export default async function RootLayout({
                   <CartProvider>
                     {children}
                     <CartDraftSync />
-                    <StructuredData settings={settings} />
+                    <StructuredData settings={settings} nonce={nonce} />
                   </CartProvider>
                 </WishlistProvider>
               </ContentProvider>
@@ -163,7 +167,7 @@ export default async function RootLayout({
         </AuthProvider>
         <Analytics />
         <SpeedInsights />
-        <GoogleAnalytics />
+        <GoogleAnalytics nonce={nonce} />
         <PwaRegister />
       </body>
     </html>

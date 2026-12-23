@@ -16,7 +16,7 @@ import Script from "next/script";
  * menjadi sumber utama. Skrip kini menyusul saat browser idle setelah load,
  * di luar jalur kritis hidrasi.
  */
-export function GoogleAnalytics() {
+export function GoogleAnalytics({ nonce }: { nonce?: string }) {
   const gaId = process.env.NEXT_PUBLIC_GA_ID?.trim();
   if (!gaId) return null;
 
@@ -25,8 +25,9 @@ export function GoogleAnalytics() {
       <Script
         src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
         strategy="lazyOnload"
+        nonce={nonce}
       />
-      <Script id="ga4-init" strategy="lazyOnload">
+      <Script id="ga4-init" strategy="lazyOnload" nonce={nonce}>
         {`window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());

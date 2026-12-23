@@ -146,7 +146,7 @@ export async function POST(req: Request) {
     // Restore menulis ulang banyak koleksi → buang SEMUA cache data publik +
     // cache turunan pesanan, lalu segarkan halaman publik.
     for (const tag of ALL_CACHE_TAGS) revalidateTag(tag, REVALIDATE_NOW);
-    invalidateSalesAnalyticsCache();
+    await invalidateSalesAnalyticsCache();
     revalidatePath("/", "layout");
     revalidatePath("/");
     await recordAdminAudit({

@@ -464,7 +464,7 @@ export async function applyRestoreCompletionEffects(
   if (!shouldApply) return;
 
   for (const tag of ALL_CACHE_TAGS) revalidateTag(tag, REVALIDATE_NOW);
-  invalidateSalesAnalyticsCache();
+  await invalidateSalesAnalyticsCache();
   revalidatePath("/", "layout");
   revalidatePath("/");
   await recordAdminAudit({

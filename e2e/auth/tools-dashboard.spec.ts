@@ -892,7 +892,10 @@ test("CSP enforced mengizinkan Firebase Emulator dan workspace tanpa pelanggaran
     const headers = res.headers();
     const csp = headers["content-security-policy"];
     expect(headers["content-security-policy-report-only"]).toBeUndefined();
-    expect(csp).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'");
+    expect(csp).toMatch(
+      /script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic' 'wasm-unsafe-eval'/,
+    );
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).toContain("http://127.0.0.1:9099");
     expect(csp).toContain("http://127.0.0.1:8080");

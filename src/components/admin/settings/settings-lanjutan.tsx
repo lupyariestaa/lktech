@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Database, Eraser, Loader2, Wrench } from "lucide-react";
 import { fetchSettingsWithHealth, saveSettings } from "@/lib/admin-api";
-import { clearCache } from "@/lib/admin-settings-api";
+import {
+  clearCache,
+  fetchCacheStatus,
+  type CacheStatus,
+} from "@/lib/admin-settings-api";
 import { useToast } from "@/components/admin/toast";
 import { useRegisterDirty } from "@/components/admin/unsaved-changes";
 import { DEFAULT_SETTINGS, type SiteSettings } from "@/lib/settings-types";
@@ -29,6 +33,7 @@ export function SettingsLanjutan() {
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [cacheStatus, setCacheStatus] = useState<CacheStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   // ADM-11: versi dokumen yang dimuat form (dikirim balik saat simpan).
@@ -53,6 +58,20 @@ export function SettingsLanjutan() {
         if (active) setLoading(false);
       }
     })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchCacheStatus()
+      .then((status) => {
+        if (active) setCacheStatus(status);
+      })
+      .catch(() => {
+        if (active) setCacheStatus(null);
+      });
     return () => {
       active = false;
     };
@@ -97,8 +116,19 @@ export function SettingsLanjutan() {
   const onClearCache = async () => {
     setClearing(true);
     try {
-      await clearCache();
-      toast.success("Cache dibersihkan.");
+      const res = await clearCache();
+      setCacheStatus({
+        mode: res.cache.mode,
+        configured: res.cache.configured,
+        memoryEntries: res.cache.memoryEntries,
+      });
+      if (res.cache.mode === "upstash" && !res.cache.upstreamOk) {
+        toast.error(
+          "Cache lokal dibersihkan, tetapi Upstash Redis tidak dapat dihubungi.",
+        );
+      } else {
+        toast.success("Cache dibersihkan.");
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal membersihkan cache.");
     } finally {
@@ -242,6 +272,23 @@ export function SettingsLanjutan() {
         <p className="mt-1 text-xs text-muted">
           Bersihkan cache internal (ringkasan pesanan, statistik, dsb) agar data terbaru langsung tampil.
         </p>
+        {cacheStatus && (
+          <p className="mt-2 text-xs text-muted">
+            Mode cache dashboard:{" "}
+            <strong
+              className={
+                cacheStatus.mode === "upstash" ? "text-emerald-600" : "text-amber-600"
+              }
+            >
+              {cacheStatus.mode === "upstash"
+                ? "Upstash Redis (lintas instance)"
+                : "Memori lokal (fallback)"}
+            </strong>
+            {cacheStatus.mode === "memory"
+              ? " — isi UPSTASH_REDIS_REST_URL/TOKEN untuk berbagi cache antar instance."
+              : "."}
+          </p>
+        )}
         <button
           type="button"
           onClick={onClearCache}
@@ -269,6 +316,16 @@ export function SettingsLanjutan() {
             <strong className="text-secondary">
               {m.etaISO
                 ? new Date(m.etaISO).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })
+                : "—"}
+            </strong>
+          </li>
+          <li>
+            Cache dashboard:{" "}
+            <strong className="text-secondary">
+              {cacheStatus
+                ? cacheStatus.mode === "upstash"
+                  ? "Upstash Redis"
+                  : "Memori lokal"
                 : "—"}
             </strong>
           </li>

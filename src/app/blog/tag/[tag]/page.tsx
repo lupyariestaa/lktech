@@ -8,6 +8,7 @@ import { getArticleTags, getArticlesByTag } from "@/lib/articles";
 import { parseListQuery } from "@/lib/article-ui";
 import { resolveLabelFromSlug, taxonomySlug } from "@/lib/article-types";
 import { jsonLdString } from "@/lib/structured-data-pure";
+import { getCspNonce } from "@/lib/csp-nonce";
 import { SITE } from "@/lib/site";
 
 type Params = { tag: string };
@@ -55,6 +56,7 @@ export default async function BlogTagPage({
   params: Promise<Params>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const nonce = await getCspNonce();
   const { tag } = await params;
   const sp = await searchParams;
   const tags = await getArticleTags();
@@ -99,10 +101,12 @@ export default async function BlogTagPage({
     <>
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }}
       />
       <script
         type="application/ld+json"
+        nonce={nonce}
         dangerouslySetInnerHTML={{ __html: jsonLdString(breadcrumbLd) }}
       />
 

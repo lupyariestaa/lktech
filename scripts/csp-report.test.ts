@@ -7,6 +7,12 @@ import {
   CSP_REPORT_MAX_ENTRIES,
   parseCspReports,
 } from "../src/lib/csp-report-pure.ts";
+import {
+  MINIMAL_CSP,
+  buildCsp,
+  buildProductionCsp,
+  generateCspNonce,
+} from "../src/lib/csp.ts";
 
 /**
  * Uji pengumpul laporan pelanggaran CSP (ADM-05) — parser murni (privasi:
@@ -100,30 +106,104 @@ test("parseCspReports: membatasi jumlah entri", () => {
   assert.equal(out.length, CSP_REPORT_MAX_ENTRIES);
 });
 
-test("wiring: endpoint & CSP penuh enforced terpasang (ADM-05)", () => {
+test("CSP builder: nonce per request, strict-dynamic, tanpa unsafe-inline script", () => {
+  const nonceA = generateCspNonce();
+  const nonceB = generateCspNonce();
+  assert.notEqual(nonceA, nonceB, "nonce harus unik per request");
+  assert.match(nonceA, /^[A-Za-z0-9+/]{22}==$/, "nonce 128-bit base64");
+
+  const csp = buildProductionCsp("NONCE123", false);
+  assert.match(csp, /report-uri \/api\/csp-report/);
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /base-uri 'self'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /form-action 'self'/);
+  assert.match(csp, /manifest-src 'self'/);
+  assert.match(csp, /worker-src 'self' blob:/);
+  // Script inline hanya lolos lewat nonce + strict-dynamic; tanpa unsafe-inline
+  // dan tanpa unsafe-eval (WASM lokal tetap diizinkan lewat wasm-unsafe-eval).
+  assert.match(
+    csp,
+    /script-src 'self' 'nonce-NONCE123' 'strict-dynamic' 'wasm-unsafe-eval'/,
+  );
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-eval'/);
+  // Style tetap mengizinkan inline style React/framer-motion (kompromi disetujui).
+  assert.match(csp, /style-src 'self' 'unsafe-inline'/);
+  assert.match(csp, /frame-src[^;]*https:\/\/www\.google\.com/);
+  // Origin emulator hanya muncul saat flag build E2E auth aktif.
+  assert.doesNotMatch(csp, /127\.0\.0\.1:9099/);
+  assert.doesNotMatch(csp, /ws:\/\/127\.0\.0\.1:8080/);
+  const emulatorCsp = buildProductionCsp("NONCE123", true);
+  assert.match(emulatorCsp, /http:\/\/127\.0\.0\.1:9099/);
+  assert.match(emulatorCsp, /http:\/\/127\.0\.0\.1:8080/);
+  assert.match(emulatorCsp, /ws:\/\/127\.0\.0\.1:8080/);
+
+  // Dev memakai policy minimal; produksi memakai builder nonce.
+  assert.equal(buildCsp("NONCE123", false), MINIMAL_CSP);
+  assert.equal(buildCsp("NONCE123", true), buildProductionCsp("NONCE123"));
+});
+
+test("wiring: CSP nonce dipasang Proxy + script inline membawa nonce", () => {
   const config = read("next.config.ts");
-  assert.match(config, /report-uri \/api\/csp-report/);
-  // CSP penuh dipromosikan menjadi header enforce di produksi; report-only
-  // tidak lagi dikirim agar tidak ada policy ganda yang membingungkan.
-  assert.match(config, /value: isProd \? PRODUCTION_CSP : MINIMAL_CSP/);
-  assert.doesNotMatch(config, /Content-Security-Policy-Report-Only/);
-  assert.match(config, /"default-src 'self'"/);
-  assert.match(config, /"frame-ancestors 'none'"/);
-  assert.match(config, /"base-uri 'self'"/);
-  assert.match(config, /"object-src 'none'"/);
-  assert.match(config, /"form-action 'self'"/);
-  assert.match(config, /"manifest-src 'self'"/);
-  // Worker lokal/blob dan WASM self-host (pdf.js & AVIF) diizinkan tanpa
-  // membuka `'unsafe-eval'`.
-  assert.match(config, /"worker-src 'self' blob:"/);
-  assert.match(config, /"script-src[^"]*'wasm-unsafe-eval'/);
-  assert.doesNotMatch(config, /"script-src[^"]*'unsafe-eval'/);
-  assert.match(config, /https:\/\/www\.google\.com/);
-  // Origin emulator hanya disiapkan untuk build E2E auth.
-  assert.match(config, /NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR === "1"/);
-  assert.match(config, /http:\/\/127\.0\.0\.1:9099/);
-  assert.match(config, /http:\/\/127\.0\.0\.1:8080/);
-  assert.match(config, /ws:\/\/127\.0\.0\.1:8080/);
+  const cspSource = read("src/lib/csp.ts");
+  const proxy = read("src/proxy.ts");
+
+  // Header CSP dipindah dari next.config ke Proxy (butuh nonce per request).
+  assert.doesNotMatch(config, /key:\s*"Content-Security-Policy"/);
+  assert.doesNotMatch(cspSource, /Content-Security-Policy-Report-Only/);
+  assert.doesNotMatch(proxy, /Content-Security-Policy-Report-Only/);
+  assert.match(cspSource, /report-uri \/api\/csp-report/);
+  assert.match(cspSource, /NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR === "1"/);
+  assert.match(cspSource, /generateCspNonce/);
+  assert.match(cspSource, /'nonce-\$\{nonce\}' 'strict-dynamic'/);
+
+  // Proxy menyisipkan nonce ke header REQUEST (dibaca Next utk auto-nonce) dan
+  // header RESPONSE (dibaca browser), termasuk jalur rewrite maintenance.
+  assert.match(proxy, /requestHeaders\.set\("x-nonce", nonce\)/);
+  assert.match(proxy, /requestHeaders\.set\("Content-Security-Policy", csp\)/);
+  assert.match(proxy, /res\.headers\.set\("Content-Security-Policy", csp\)/);
+  assert.match(proxy, /NextResponse\.rewrite\(url,/);
+  assert.match(proxy, /NextResponse\.redirect\(url\)/);
+  // Matcher hanya rute dokumen HTML: API, `_next/*`, dan aset berekstensi
+  // tidak lewat Proxy (hindari fetch maintenance-status per aset + latensi API).
+  assert.ok(
+    proxy.includes('matcher: ["/((?!api|_next|.*\\\\..*).*)"]'),
+    "matcher Proxy harus mengecualikan api, _next, dan aset berekstensi",
+  );
+
+  // Root layout membaca nonce (memicu dynamic rendering) dan meneruskannya.
+  const layout = read("src/app/layout.tsx");
+  assert.match(layout, /getCspNonce\(\)/);
+  assert.match(layout, /<StructuredData settings=\{settings\} nonce=\{nonce\} \/>/);
+  assert.match(layout, /<GoogleAnalytics nonce=\{nonce\} \/>/);
+
+  const jsonLd = read("src/components/json-ld-script.tsx");
+  assert.match(jsonLd, /getCspNonce\(\)/);
+  assert.match(jsonLd, /nonce=\{nonce\}/);
+  const structured = read("src/components/structured-data.tsx");
+  assert.match(structured, /nonce=\{nonce\}/);
+  const ga = read("src/components/google-analytics.tsx");
+  assert.ok((ga.match(/nonce=\{nonce\}/g) ?? []).length >= 2, "GA external + inline perlu nonce");
+
+  // Script JSON-LD yang ditulis langsung di halaman juga membawa nonce.
+  const directPages = [
+    "src/app/blog/[slug]/page.tsx",
+    "src/app/blog/tag/[tag]/page.tsx",
+    "src/app/blog/kategori/[category]/page.tsx",
+    "src/app/promo/page.tsx",
+    "src/app/portofolio/[slug]/page.tsx",
+  ];
+  for (const file of directPages) {
+    const src = read(file);
+    assert.match(src, /getCspNonce\(\)/, `${file}: harus membaca nonce`);
+    const scripts = src.match(/<script[\s\S]*?>/g) ?? [];
+    assert.ok(scripts.length > 0, `${file}: harus punya script JSON-LD`);
+    for (const tag of scripts) {
+      assert.match(tag, /nonce=\{nonce\}/, `${file}: script JSON-LD tanpa nonce`);
+    }
+  }
 
   // Zod v4 probe `new Function("")` saat schema dibuat harus dimatikan lebih
   // dulu agar CSP tanpa `'unsafe-eval'` tidak menghasilkan violation.
