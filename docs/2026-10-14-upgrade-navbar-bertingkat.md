@@ -1,5 +1,7 @@
 # Upgrade Navbar — Menu Bertingkat (Dropdown & Akordeon)
 
+> **Pembaruan 2026-12-30:** polish responsif, drawer mobile scrollable, `inert`, active state, dan reduced motion ada di [`2026-12-30-upgrade-navbar-responsif.md`](2026-12-30-upgrade-navbar-responsif.md). Breakpoint nav penuh kini `xl` (≥1280px) dan menu bertambah item **Tools** (8 item).
+>
 > **Status:** ✅ Selesai (kode).
 > **Disusun:** 2026-10-14. **Lanjutan sesi:** pekerjaan yang terhenti (belum di-commit).
 > **Cakupan:** navbar publik (`src/components/sections/navbar.tsx`) + sumber menu

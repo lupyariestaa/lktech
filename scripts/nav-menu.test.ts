@@ -1,12 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildNavMenu, isActiveHref } from "../src/lib/nav.ts";
+import {
+  buildNavMenu,
+  isActiveHref,
+  isExactHref,
+  isNavChildActive,
+  isNavItemActive,
+} from "../src/lib/nav.ts";
 
 /**
  * Uji logika navigasi (murni). Jalankan: `npm run test:nav-menu`
  *
  * Penjaga agar menu bertingkat tetap konsisten: setiap `children` minimal 2
- * item, href unik per level, dan deteksi rute aktif benar.
+ * item, href unik per level, deteksi rute aktif benar, dan tautan pintas
+ * (FAQ) tidak menandai menu lain aktif.
  */
 
 const SERVICES = [
@@ -19,6 +26,7 @@ test("menu selalu memuat Beranda + item inti", () => {
   const labels = menu.map((i) => i.label);
   assert.ok(labels.includes("Beranda"));
   assert.ok(labels.includes("Layanan"));
+  assert.ok(labels.includes("Tools"));
   assert.ok(labels.includes("Tentang"));
 });
 
@@ -63,4 +71,67 @@ test("isActiveHref: rute & sub-rute", () => {
   assert.equal(isActiveHref("/tentang", "/"), false);
   assert.equal(isActiveHref("/harga", "/harga"), true);
   assert.equal(isActiveHref("/", "/#harga"), true);
+});
+
+test("isExactHref: hanya path persis (hash/query diabaikan)", () => {
+  assert.equal(isExactHref("/layanan", "/layanan"), true);
+  assert.equal(isExactHref("/layanan/pembuatan-website", "/layanan"), false);
+  assert.equal(isExactHref("/", "/#beranda"), true);
+  assert.equal(isExactHref("/promo", "/harga?ref=nav"), false);
+});
+
+test("FAQ bertanda matchActive: false (tautan pintas)", () => {
+  const landing = buildNavMenu(true, SERVICES);
+  const inner = buildNavMenu(false, SERVICES);
+  const faqLanding = landing
+    .find((i) => i.label === "Harga")
+    ?.children?.find((c) => c.label === "FAQ");
+  const faqInner = inner
+    .find((i) => i.label === "Harga")
+    ?.children?.find((c) => c.label === "FAQ");
+  assert.ok(faqLanding && faqInner);
+  assert.equal(faqLanding.href, "/#faq");
+  assert.equal(faqInner.href, "/kontak");
+  assert.equal(faqLanding.matchActive, false);
+  assert.equal(faqInner.matchActive, false);
+  assert.equal(isNavChildActive("/", faqLanding), false);
+  assert.equal(isNavChildActive("/kontak", faqInner), false);
+});
+
+test("active state: homepage hanya Beranda (bukan Harga)", () => {
+  const menu = buildNavMenu(true, SERVICES);
+  const active = menu.filter((item) => isNavItemActive("/", item)).map((i) => i.label);
+  assert.deepEqual(active, ["Beranda"]);
+});
+
+test("active state: /kontak tidak menandai Harga", () => {
+  const menu = buildNavMenu(false, SERVICES);
+  const active = menu.filter((item) => isNavItemActive("/kontak", item)).map((i) => i.label);
+  assert.deepEqual(active, []);
+});
+
+test("active state: Layanan aktif untuk rute turunan", () => {
+  const menu = buildNavMenu(false, SERVICES);
+  const active = menu
+    .filter((item) => isNavItemActive("/layanan/pembuatan-website", item))
+    .map((i) => i.label);
+  assert.deepEqual(active, ["Layanan"]);
+});
+
+test("active state: Harga aktif di /promo + anak Promo & Kupon", () => {
+  const menu = buildNavMenu(false, SERVICES);
+  const harga = menu.find((item) => item.label === "Harga");
+  assert.ok(harga?.children);
+  assert.equal(isNavItemActive("/promo", harga), true);
+  const promo = harga.children.find((c) => c.label === "Promo & Kupon");
+  assert.ok(promo);
+  assert.equal(isNavChildActive("/promo", promo), true);
+  assert.equal(isNavChildActive("/harga", promo), false);
+});
+
+test("active state: Tools aktif di rute turunan /tools/panduan", () => {
+  const menu = buildNavMenu(false, SERVICES);
+  const tools = menu.find((item) => item.label === "Tools");
+  assert.ok(tools);
+  assert.equal(isNavItemActive("/tools/panduan", tools), true);
 });

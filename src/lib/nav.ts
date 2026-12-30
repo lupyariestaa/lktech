@@ -12,6 +12,12 @@ export type NavChild = {
   href: string;
   /** Deskripsi singkat (tampil di panel dropdown desktop). */
   description?: string;
+  /**
+   * Bila `false`, tautan tetap tampil tetapi tidak pernah dianggap rute aktif
+   * dan tidak menandai item induknya aktif. Dipakai untuk tautan pintas seperti
+   * FAQ (`/#faq` di landing atau `/kontak` di halaman lain).
+   */
+  matchActive?: boolean;
 };
 
 export type NavItem = {
@@ -70,6 +76,9 @@ export function buildNavMenu(
           label: "FAQ",
           href: isLanding ? "/#faq" : "/kontak",
           description: "Pertanyaan yang sering diajukan",
+          // Tautan pintas: jangan pernah menandai "Harga" aktif di homepage
+          // (karena path `/#faq` = `/`) atau di `/kontak`.
+          matchActive: false,
         },
       ],
     },
@@ -84,4 +93,24 @@ export function isActiveHref(pathname: string, href: string): boolean {
   const path = href.split(/[?#]/)[0] || "/";
   if (path === "/") return pathname === "/";
   return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** Apakah `href` menunjuk persis halaman saat ini (abaikan hash & query). */
+export function isExactHref(pathname: string, href: string): boolean {
+  const path = href.split(/[?#]/)[0] || "/";
+  return pathname === path;
+}
+
+/** Apakah tautan anak dianggap aktif (menghormati `matchActive: false`). */
+export function isNavChildActive(pathname: string, child: NavChild): boolean {
+  return child.matchActive !== false && isActiveHref(pathname, child.href);
+}
+
+/** Apakah item menu (atau salah satu anaknya) aktif untuk pathname ini. */
+export function isNavItemActive(
+  pathname: string,
+  item: Pick<NavItem, "href" | "children">,
+): boolean {
+  if (isActiveHref(pathname, item.href)) return true;
+  return item.children?.some((child) => isNavChildActive(pathname, child)) ?? false;
 }

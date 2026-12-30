@@ -12,11 +12,13 @@ export function Logo({
   href = "#beranda",
   className,
   height = 36,
+  onClick,
 }: {
   variant?: "full" | "mark";
   href?: string | null;
   className?: string;
   height?: number;
+  onClick?: () => void;
 }) {
   const src =
     variant === "mark"
@@ -45,6 +47,7 @@ export function Logo({
   return (
     <Link
       href={href}
+      onClick={onClick}
       className={cn("group inline-flex items-center", className)}
       aria-label={COMPANY.name}
     >

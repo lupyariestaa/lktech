@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
@@ -13,11 +13,18 @@ import {
   UserRound,
   LayoutDashboard,
 } from "lucide-react";
-import { buildNavMenu, isActiveHref, type NavItem } from "@/lib/nav";
+import {
+  buildNavMenu,
+  isExactHref,
+  isNavChildActive,
+  isNavItemActive,
+  type NavItem,
+} from "@/lib/nav";
 import { SERVICES } from "@/lib/services";
 import { waLink, WA_MESSAGES } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import { getIdToken } from "@/lib/auth";
+import { useReducedMotionPreference } from "@/lib/intro";
 import { ButtonAnchor } from "@/components/ui/button";
 import { TrackedWaButton } from "@/components/tracked-wa-button";
 import { Logo } from "@/components/logo";
@@ -26,10 +33,21 @@ import { useCart } from "@/components/cart-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useIntroDone } from "@/components/intro-gate";
 
+/** Nilai `aria-current` yang tepat untuk tautan aktif (page vs section). */
+function ariaCurrent(
+  pathname: string,
+  href: string,
+  active: boolean,
+): "page" | "true" | undefined {
+  if (!active) return undefined;
+  return isExactHref(pathname, href) ? "page" : "true";
+}
+
 /**
  * Item navbar desktop. Bila punya `children`, tampil sebagai dropdown saat
  * hover/fokus (via state, agar bisa diakses keyboard). Panel ditutup saat fokus
- * keluar dari item.
+ * keluar dari item, saat Esc ditekan, atau saat mouse meninggalkan item (kecuali
+ * fokus keyboard sedang berada di dalam item).
  */
 function DesktopItem({
   item,
@@ -37,16 +55,18 @@ function DesktopItem({
   open,
   onOpen,
   onClose,
+  panelId,
 }: {
   item: NavItem;
   pathname: string;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
+  panelId: string;
 }) {
-  const active =
-    isActiveHref(pathname, item.href) ||
-    (item.children?.some((c) => isActiveHref(pathname, c.href)) ?? false);
+  const itemRef = useRef<HTMLLIElement>(null);
+  const triggerRef = useRef<HTMLAnchorElement>(null);
+  const active = isNavItemActive(pathname, item);
 
   const linkClass = cn(
     "group relative inline-flex items-center gap-1 px-3.5 py-2 text-sm font-medium transition-colors",
@@ -56,7 +76,11 @@ function DesktopItem({
   if (!item.children) {
     return (
       <li>
-        <Link href={item.href} className={linkClass}>
+        <Link
+          href={item.href}
+          className={linkClass}
+          aria-current={ariaCurrent(pathname, item.href, active)}
+        >
           {item.label}
           <span
             className={cn(
@@ -71,19 +95,33 @@ function DesktopItem({
 
   return (
     <li
+      ref={itemRef}
       className="relative"
       onMouseEnter={onOpen}
-      onMouseLeave={onClose}
+      onMouseLeave={() => {
+        // Jangan tutup bila fokus keyboard sedang berada di dalam item
+        // (mis. pengguna hybrid mouse + keyboard).
+        if (!itemRef.current?.contains(document.activeElement)) onClose();
+      }}
       onFocus={onOpen}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          onClose();
+          triggerRef.current?.focus();
+        }
+      }}
     >
       <Link
+        ref={triggerRef}
         href={item.href}
         className={linkClass}
-        aria-haspopup="true"
         aria-expanded={open}
+        aria-controls={panelId}
+        aria-current={ariaCurrent(pathname, item.href, active)}
       >
         {item.label}
         <ChevronDown
@@ -102,6 +140,9 @@ function DesktopItem({
       </Link>
 
       <div
+        id={panelId}
+        aria-hidden={open ? undefined : true}
+        inert={open ? undefined : true}
         className={cn(
           "absolute top-full left-1/2 z-50 w-80 -translate-x-1/2 pt-2 transition-all duration-200",
           open
@@ -110,23 +151,35 @@ function DesktopItem({
         )}
       >
         <ul className="overflow-hidden rounded-2xl border border-slate-100 bg-white p-2 shadow-xl shadow-slate-900/10">
-          {item.children.map((child) => (
-            <li key={child.href}>
-              <Link
-                href={child.href}
-                className="flex flex-col rounded-xl px-3.5 py-2.5 transition-colors hover:bg-primary-50"
-              >
-                <span className="text-sm font-semibold text-secondary">
-                  {child.label}
-                </span>
-                {child.description && (
-                  <span className="mt-0.5 text-xs leading-snug text-muted">
-                    {child.description}
+          {item.children.map((child) => {
+            const childActive = isNavChildActive(pathname, child);
+            return (
+              <li key={child.href}>
+                <Link
+                  href={child.href}
+                  aria-current={ariaCurrent(pathname, child.href, childActive)}
+                  className={cn(
+                    "flex flex-col rounded-xl px-3.5 py-2.5 transition-colors hover:bg-primary-50",
+                    childActive && "bg-primary-50",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "text-sm font-semibold",
+                      childActive ? "text-primary" : "text-secondary",
+                    )}
+                  >
+                    {child.label}
                   </span>
-                )}
-              </Link>
-            </li>
-          ))}
+                  {child.description && (
+                    <span className="mt-0.5 text-xs leading-snug text-muted">
+                      {child.description}
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </li>
@@ -136,8 +189,21 @@ function DesktopItem({
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const [desktopOpenIdx, setDesktopOpenIdx] = useState<number | null>(null);
+  const [mobileOpenIdx, setMobileOpenIdx] = useState<number | null>(null);
+  const [menuPathname, setMenuPathname] = useState("");
+  const hamburgerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotionPreference();
   const pathname = usePathname();
+  // Tutup panel saat rute berubah (mis. tombol back/forward). Disesuaikan
+  // saat render (pola React) agar tidak memicu setState di dalam effect.
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname);
+    setOpen(false);
+    setMobileOpenIdx(null);
+    setDesktopOpenIdx(null);
+  }
   const settings = useSettings();
   const { count, ready } = useCart();
   const { user } = useAuth();
@@ -185,211 +251,371 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Menu ditutup lewat onClick tiap tautan (mobile akordeon + dropdown
-  // desktop via onClose) — tanpa effect setState (hindari cascading render).
+  const closeMobile = useCallback((returnFocus = false) => {
+    if (returnFocus) hamburgerRef.current?.focus();
+    setOpen(false);
+    setMobileOpenIdx(null);
+  }, []);
+
+  // Tutup menu mobile saat layar melebar ke desktop (≥1280px), dan reset
+  // dropdown desktop saat menyempit ke mobile. Mencegah body tetap terkunci.
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1280px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setOpen(false);
+        setMobileOpenIdx(null);
+      } else {
+        setDesktopOpenIdx(null);
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Saat drawer mobile terbuka: kunci scroll body, tangani Esc, dan jaga fokus
+  // keyboard tetap di dalam (hamburger + panel) — background tidak ikut fokus.
+  useEffect(() => {
+    if (!open) return;
+
+    const body = document.body;
+    const prevOverflow = body.style.overflow;
+    const prevPaddingRight = body.style.paddingRight;
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMobile(true);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const panel = panelRef.current;
+      if (!panel) return;
+      const focusables = [
+        hamburgerRef.current,
+        ...Array.from(
+          panel.querySelectorAll<HTMLElement>("a[href], button:not([disabled])"),
+        ).filter(
+          (el) => !el.closest("[inert]") && el.getClientRects().length > 0,
+        ),
+      ].filter((el): el is HTMLElement => Boolean(el));
+      if (focusables.length === 0) return;
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (
+          activeEl === first ||
+          (!panel.contains(activeEl) && activeEl !== hamburgerRef.current)
+        ) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (activeEl === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.style.paddingRight = prevPaddingRight;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, closeMobile]);
+
+  const navHidden = !introDone;
 
   return (
-    <header
-      className={cn(
-        "fixed top-0 right-0 left-0 z-[100] transition-all duration-500",
-        scrolled
-          ? "border-b border-slate-200 bg-white/90 backdrop-blur-md shadow-sm shadow-slate-900/5"
-          : "border-b border-transparent bg-transparent",
-      )}
-    >
-      <motion.nav
-        aria-label="Navigasi utama"
-        initial={{ y: -24, opacity: 0 }}
-        animate={introDone ? { y: 0, opacity: 1 } : { y: -24, opacity: 0 }}
-        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6"
+    <>
+      <header
+        className={cn(
+          "fixed top-0 right-0 left-0 z-[100] transition-all duration-500",
+          scrolled || open
+            ? "border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-sm shadow-slate-900/5"
+            : "border-b border-transparent bg-transparent",
+        )}
       >
-        <Logo height={32} href="/" />
-
-        <ul className="hidden items-center gap-0.5 lg:flex">
-          {links.map((item, i) => (
-            <DesktopItem
-              key={item.label}
-              item={item}
-              pathname={pathname}
-              open={openIdx === i}
-              onOpen={() => setOpenIdx(i)}
-              onClose={() => setOpenIdx((v) => (v === i ? null : v))}
-            />
-          ))}
-        </ul>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/keranjang"
-            className="relative grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary"
-            aria-label={`Keranjang belanja${count > 0 ? `, ${count} item` : ""}`}
-          >
-            <ShoppingCart className="h-5 w-5" aria-hidden="true" />
-            {ready && count > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
-                {count > 99 ? "99+" : count}
-              </span>
-            )}
-          </Link>
-
-          {isAdmin ? (
-            <Link
-              href="/admin"
-              className="hidden h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary sm:grid"
-              aria-label="Dashboard admin"
-              title="Dashboard admin"
-            >
-              <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
-            </Link>
-          ) : (
-            <Link
-              href={user ? "/akun" : "/masuk"}
-              className="hidden h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary sm:grid"
-              aria-label={user ? "Akun saya" : "Masuk akun"}
-            >
-              <UserRound className="h-5 w-5" aria-hidden="true" />
-            </Link>
+        <motion.nav
+          aria-label="Navigasi utama"
+          initial={reduced ? false : { y: -24, opacity: 0 }}
+          animate={
+            navHidden
+              ? { y: reduced ? 0 : -24, opacity: 0 }
+              : { y: 0, opacity: 1 }
+          }
+          transition={{
+            duration: reduced ? 0 : 0.7,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          className={cn(
+            "relative z-10 mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:gap-4 sm:px-6",
+            navHidden && "pointer-events-none",
           )}
+        >
+          <Logo
+            height={32}
+            href="/"
+            className="shrink-0"
+            onClick={() => closeMobile()}
+          />
 
-          <ButtonAnchor
-            href="/kontak"
-            size="sm"
-            variant="primary"
-            className="hidden lg:inline-flex"
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            Konsultasi
-          </ButtonAnchor>
-
-          <button
-            onClick={() => setOpen((v) => !v)}
-            aria-label={open ? "Tutup menu navigasi" : "Buka menu navigasi"}
-            aria-expanded={open}
-            aria-controls="menu-mobile"
-            className="grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary lg:hidden"
-          >
-            {open ? (
-              <X className="h-5 w-5" aria-hidden="true" />
-            ) : (
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-      </motion.nav>
-
-      {/* Mobile menu — akordeon untuk item bertingkat. */}
-      <motion.div
-        id="menu-mobile"
-        initial={false}
-        animate={{
-          height: open ? "auto" : 0,
-          opacity: open ? 1 : 0,
-        }}
-        transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-        className="overflow-hidden border-t border-slate-100 bg-white lg:hidden"
-      >
-        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
-          <ul className="flex flex-col">
-            {links.map((item, i) => {
-              if (!item.children) {
-                return (
-                  <li key={item.label}>
-                    <Link
-                      href={item.href}
-                      onClick={() => setOpen(false)}
-                      className="block rounded-xl px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-primary-50 hover:text-primary"
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                );
-              }
-              const expanded = openIdx === i;
-              return (
-                <li key={item.label}>
-                  <button
-                    onClick={() => setOpenIdx(expanded ? null : i)}
-                    aria-expanded={expanded}
-                    className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-primary-50 hover:text-primary"
-                  >
-                    {item.label}
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 transition-transform duration-300",
-                        expanded && "rotate-180",
-                      )}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <div
-                    className={cn(
-                      "grid overflow-hidden transition-all duration-300",
-                      expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-                    )}
-                  >
-                    {/* Anak-anak dari `buildNavMenu` (satu sumber dengan dropdown
-                        desktop) — sudah memuat tautan ke halaman induk
-                        ("Semua Layanan"), jadi TIDAK ditambah lagi di sini. */}
-                    <ul className="ml-3 flex flex-col overflow-hidden border-l border-slate-100 pl-3">
-                      {item.children.map((child) => (
-                        <li key={child.href}>
-                          <Link
-                            href={child.href}
-                            onClick={() => setOpen(false)}
-                            className="block rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:bg-primary-50 hover:text-primary"
-                          >
-                            {child.label}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </li>
-              );
-            })}
+          <ul className="hidden items-center gap-0.5 xl:flex">
+            {links.map((item, i) => (
+              <DesktopItem
+                key={item.label}
+                item={item}
+                pathname={pathname}
+                open={desktopOpenIdx === i}
+                onOpen={() => setDesktopOpenIdx(i)}
+                onClose={() => setDesktopOpenIdx((v) => (v === i ? null : v))}
+                panelId={`desktop-menu-${i}`}
+              />
+            ))}
           </ul>
-          <div className="mt-2 grid grid-cols-2 gap-2">
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/keranjang"
+              onClick={() => closeMobile()}
+              className="relative grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+              aria-label={`Keranjang belanja${count > 0 ? `, ${count} item` : ""}`}
+            >
+              <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+              {ready && count > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
+                  {count > 99 ? "99+" : count}
+                </span>
+              )}
+            </Link>
+
             {isAdmin ? (
               <Link
                 href="/admin"
-                onClick={() => setOpen(false)}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                onClick={() => closeMobile()}
+                className="hidden h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary sm:grid"
+                aria-label="Dashboard admin"
+                title="Dashboard admin"
               >
-                <LayoutDashboard className="h-4 w-4" />
-                Dashboard
+                <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
               </Link>
             ) : (
               <Link
                 href={user ? "/akun" : "/masuk"}
-                onClick={() => setOpen(false)}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                onClick={() => closeMobile()}
+                className="hidden h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary sm:grid"
+                aria-label={user ? "Akun saya" : "Masuk akun"}
               >
-                <UserRound className="h-4 w-4" />
-                {user ? "Akun Saya" : "Masuk"}
+                <UserRound className="h-5 w-5" aria-hidden="true" />
               </Link>
             )}
-            <Link
-              href="/keranjang"
-              onClick={() => setOpen(false)}
-              className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+
+            <ButtonAnchor
+              href="/kontak"
+              size="sm"
+              variant="primary"
+              onClick={() => closeMobile()}
+              className="hidden h-11 sm:inline-flex"
             >
-              <ShoppingCart className="h-4 w-4" />
-              Keranjang{count > 0 ? ` (${count})` : ""}
-            </Link>
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              Konsultasi
+            </ButtonAnchor>
+
+            <button
+              ref={hamburgerRef}
+              type="button"
+              onClick={() => (open ? closeMobile() : setOpen(true))}
+              aria-label={open ? "Tutup menu navigasi" : "Buka menu navigasi"}
+              aria-expanded={open}
+              aria-controls="menu-mobile"
+              className="grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary xl:hidden"
+            >
+              {open ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
           </div>
-          <TrackedWaButton
-            location="navbar-mobile"
-            href={waLink(WA_MESSAGES.general, settings.whatsapp)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 w-full"
-          >
-            <MessageCircle className="h-4 w-4" />
-            Chat via WhatsApp
-          </TrackedWaButton>
-        </div>
-      </motion.div>
-    </header>
+        </motion.nav>
+
+        {/* Mobile menu — panel scrollable + akordeon untuk item bertingkat. */}
+        <motion.div
+          id="menu-mobile"
+          ref={panelRef}
+          role="dialog"
+          aria-modal={open ? "true" : undefined}
+          aria-label="Menu navigasi seluler"
+          aria-hidden={open ? undefined : true}
+          inert={open ? undefined : true}
+          initial={false}
+          animate={{
+            height: open ? "auto" : 0,
+            opacity: open ? 1 : 0,
+          }}
+          transition={{
+            duration: reduced ? 0 : 0.35,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          className={cn(
+            "relative z-10 overflow-hidden border-t bg-white xl:hidden",
+            open ? "border-slate-100" : "border-transparent",
+          )}
+        >
+          <div className="max-h-[calc(100dvh-4.25rem)] overflow-y-auto overscroll-contain">
+            <div className="mx-auto max-w-6xl px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+              <ul className="flex flex-col">
+                {links.map((item, i) => {
+                  const active = isNavItemActive(pathname, item);
+                  if (!item.children) {
+                    return (
+                      <li key={item.label}>
+                        <Link
+                          href={item.href}
+                          onClick={() => closeMobile()}
+                          aria-current={ariaCurrent(pathname, item.href, active)}
+                          className={cn(
+                            "flex min-h-11 items-center rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:bg-primary-50 hover:text-primary",
+                            active
+                              ? "bg-primary-50 text-primary"
+                              : "text-slate-700",
+                          )}
+                        >
+                          {item.label}
+                        </Link>
+                      </li>
+                    );
+                  }
+                  const expanded = mobileOpenIdx === i;
+                  const submenuId = `mobile-submenu-${i}`;
+                  return (
+                    <li key={item.label}>
+                      <button
+                        type="button"
+                        onClick={() => setMobileOpenIdx(expanded ? null : i)}
+                        aria-expanded={expanded}
+                        aria-controls={submenuId}
+                        className={cn(
+                          "flex min-h-11 w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:bg-primary-50 hover:text-primary",
+                          active || expanded ? "text-primary" : "text-slate-700",
+                          expanded && "bg-primary-50",
+                        )}
+                      >
+                        {item.label}
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 transition-transform duration-300",
+                            expanded && "rotate-180",
+                          )}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      <div
+                        id={submenuId}
+                        aria-hidden={expanded ? undefined : true}
+                        inert={expanded ? undefined : true}
+                        className={cn(
+                          "grid overflow-hidden transition-all duration-300",
+                          expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                        )}
+                      >
+                        {/* Anak-anak dari `buildNavMenu` (satu sumber dengan dropdown
+                            desktop) — sudah memuat tautan ke halaman induk
+                            ("Semua Layanan"), jadi TIDAK ditambah lagi di sini. */}
+                        <ul className="ml-3 flex flex-col gap-0.5 overflow-hidden border-l border-slate-100 py-1 pl-3">
+                          {item.children.map((child) => {
+                            const childActive = isNavChildActive(pathname, child);
+                            return (
+                              <li key={child.href}>
+                                <Link
+                                  href={child.href}
+                                  onClick={() => closeMobile()}
+                                  aria-current={ariaCurrent(
+                                    pathname,
+                                    child.href,
+                                    childActive,
+                                  )}
+                                  className={cn(
+                                    "flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-primary-50 hover:text-primary",
+                                    childActive
+                                      ? "bg-primary-50 font-medium text-primary"
+                                      : "text-slate-600",
+                                  )}
+                                >
+                                  {child.label}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {isAdmin ? (
+                  <Link
+                    href="/admin"
+                    onClick={() => closeMobile()}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                    Dashboard
+                  </Link>
+                ) : (
+                  <Link
+                    href={user ? "/akun" : "/masuk"}
+                    onClick={() => closeMobile()}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                  >
+                    <UserRound className="h-4 w-4" aria-hidden="true" />
+                    {user ? "Akun Saya" : "Masuk"}
+                  </Link>
+                )}
+                <Link
+                  href="/keranjang"
+                  onClick={() => closeMobile()}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                  Keranjang{count > 0 ? ` (${count})` : ""}
+                </Link>
+              </div>
+              <TrackedWaButton
+                location="navbar-mobile"
+                href={waLink(WA_MESSAGES.general, settings.whatsapp)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => closeMobile()}
+                className="mt-2 w-full"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Chat via WhatsApp
+              </TrackedWaButton>
+            </div>
+          </div>
+        </motion.div>
+      </header>
+
+      {/* Backdrop di luar `<header>`: `backdrop-filter` pada header menjadikan
+          header containing block untuk `position: fixed`, sehingga backdrop di
+          dalamnya hanya setinggi panel (tidak menutupi sisa viewport). */}
+      {open && (
+        <motion.div
+          aria-hidden="true"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: reduced ? 0 : 0.2 }}
+          onClick={() => closeMobile()}
+          className="fixed inset-x-0 top-[4.25rem] bottom-0 z-[90] bg-slate-950/35 backdrop-blur-[2px] xl:hidden"
+        />
+      )}
+    </>
   );
 }
