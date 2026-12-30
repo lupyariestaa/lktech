@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
+import { gsap } from "gsap";
 import {
   ChevronDown,
   Menu,
@@ -20,11 +21,16 @@ import {
   isNavItemActive,
   type NavItem,
 } from "@/lib/nav";
+import { nextMobileChromeHidden } from "@/lib/mobile-nav";
 import { SERVICES } from "@/lib/services";
 import { waLink, WA_MESSAGES } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import { getIdToken } from "@/lib/auth";
 import { useReducedMotionPreference } from "@/lib/intro";
+import {
+  setBottomNavEnabled,
+  useBottomNavEnabled,
+} from "@/lib/bottom-nav-preference";
 import { ButtonAnchor } from "@/components/ui/button";
 import { TrackedWaButton } from "@/components/tracked-wa-button";
 import { Logo } from "@/components/logo";
@@ -32,6 +38,7 @@ import { useSettings } from "@/components/settings-provider";
 import { useCart } from "@/components/cart-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useIntroDone } from "@/components/intro-gate";
+import { MobileBottomNav } from "@/components/sections/mobile-bottom-nav";
 
 /** Nilai `aria-current` yang tepat untuk tautan aktif (page vs section). */
 function ariaCurrent(
@@ -194,7 +201,12 @@ export function Navbar() {
   const [menuPathname, setMenuPathname] = useState("");
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const bottomNavRef = useRef<HTMLElement>(null);
+  const chromeHiddenRef = useRef(false);
+  const lastScrollYRef = useRef(0);
   const reduced = useReducedMotionPreference();
+  const bottomNavEnabled = useBottomNavEnabled();
   const pathname = usePathname();
   // Tutup panel saat rute berubah (mis. tombol back/forward). Disesuaikan
   // saat render (pola React) agar tidak memicu setState di dalam effect.
@@ -250,6 +262,90 @@ export function Navbar() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Sembunyikan top bar + bottom nav saat scroll ke bawah di HP (<640px) dan
+  // munculkan lagi begitu scroll ke atas sedikit. Dianimasikan dengan GSAP.
+  const applyChromeHidden = useCallback(
+    (hidden: boolean) => {
+      if (chromeHiddenRef.current === hidden) return;
+      chromeHiddenRef.current = hidden;
+      const duration = reduced ? 0 : 0.35;
+      const ease = hidden ? "power2.inOut" : "power3.out";
+      if (headerRef.current) {
+        gsap.to(headerRef.current, {
+          yPercent: hidden ? -100 : 0,
+          duration,
+          ease,
+          overwrite: "auto",
+        });
+      }
+      if (bottomNavRef.current) {
+        gsap.to(bottomNavRef.current, {
+          yPercent: hidden ? 160 : 0,
+          duration,
+          ease,
+          overwrite: "auto",
+        });
+      }
+    },
+    [reduced],
+  );
+
+  const showChrome = useCallback(() => {
+    lastScrollYRef.current = window.scrollY;
+    applyChromeHidden(false);
+  }, [applyChromeHidden]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    lastScrollYRef.current = window.scrollY;
+    let raf = 0;
+
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      if (!mq.matches || open) {
+        lastScrollYRef.current = y;
+        applyChromeHidden(false);
+        return;
+      }
+      const next = nextMobileChromeHidden({
+        lastY: lastScrollYRef.current,
+        y,
+        hidden: chromeHiddenRef.current,
+      });
+      lastScrollYRef.current = y;
+      applyChromeHidden(next);
+    };
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(update);
+    };
+    const onMediaChange = () => {
+      lastScrollYRef.current = window.scrollY;
+      applyChromeHidden(false);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    mq.addEventListener("change", onMediaChange);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      mq.removeEventListener("change", onMediaChange);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [applyChromeHidden, open]);
+
+  // Reset posisi chrome saat rute berubah atau drawer dibuka.
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+    applyChromeHidden(false);
+  }, [pathname, applyChromeHidden]);
+
+  useEffect(() => {
+    if (!open) return;
+    lastScrollYRef.current = window.scrollY;
+    applyChromeHidden(false);
+  }, [open, applyChromeHidden]);
 
   const closeMobile = useCallback((returnFocus = false) => {
     if (returnFocus) hamburgerRef.current?.focus();
@@ -334,8 +430,10 @@ export function Navbar() {
   return (
     <>
       <header
+        ref={headerRef}
+        onFocusCapture={showChrome}
         className={cn(
-          "fixed top-0 right-0 left-0 z-[100] transition-all duration-500",
+          "fixed top-0 right-0 left-0 z-[100] transition-[background-color,border-color,box-shadow] duration-300",
           scrolled || open
             ? "border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-sm shadow-slate-900/5"
             : "border-b border-transparent bg-transparent",
@@ -558,6 +656,40 @@ export function Navbar() {
                   );
                 })}
               </ul>
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 sm:hidden">
+                <div>
+                  <p className="text-sm font-medium text-slate-700">
+                    Navigasi bawah
+                  </p>
+                  <p className="text-xs leading-snug text-muted">
+                    Tampilkan bilah navigasi cepat di layar HP
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={bottomNavEnabled}
+                  aria-label="Navigasi bawah"
+                  onClick={() => setBottomNavEnabled(!bottomNavEnabled)}
+                  className="relative inline-flex h-11 w-12 shrink-0 items-center justify-center rounded-xl"
+                >
+                  <span
+                    className={cn(
+                      "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
+                      bottomNavEnabled ? "bg-primary" : "bg-slate-300",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
+                        bottomNavEnabled
+                          ? "translate-x-[1.375rem]"
+                          : "translate-x-0.5",
+                      )}
+                    />
+                  </span>
+                </button>
+              </div>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {isAdmin ? (
                   <Link
@@ -616,6 +748,18 @@ export function Navbar() {
           className="fixed inset-x-0 top-[4.25rem] bottom-0 z-[90] bg-slate-950/35 backdrop-blur-[2px] xl:hidden"
         />
       )}
+
+      <MobileBottomNav
+        enabled={bottomNavEnabled}
+        signedIn={Boolean(user)}
+        isAdmin={isAdmin}
+        cartCount={ready ? count : 0}
+        introDone={introDone}
+        reduced={reduced}
+        navRef={bottomNavRef}
+        inert={open}
+        onFocusCapture={showChrome}
+      />
     </>
   );
 }

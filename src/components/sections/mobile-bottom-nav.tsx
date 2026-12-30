@@ -1,0 +1,453 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { gsap } from "gsap";
+import {
+  Briefcase,
+  Home,
+  Layers,
+  MessageCircle,
+  ShoppingBag,
+  ShoppingCart,
+  Tag,
+  Ticket,
+  UserRound,
+  Wrench,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  BOTTOM_NAV_ITEMS,
+  QUICK_ACTIONS,
+  isBottomNavActive,
+  resolveAccountHref,
+  type BottomNavId,
+  type QuickActionIcon,
+} from "@/lib/mobile-nav";
+import { isExactHref } from "@/lib/nav";
+import { cn } from "@/lib/utils";
+import { waLink, WA_MESSAGES } from "@/lib/whatsapp";
+import { TrackedWaButton } from "@/components/tracked-wa-button";
+import { useSettings } from "@/components/settings-provider";
+
+const BOTTOM_ICONS: Record<BottomNavId, LucideIcon> = {
+  home: Home,
+  services: Layers,
+  products: ShoppingBag,
+  account: UserRound,
+};
+
+const QUICK_ICONS: Record<QuickActionIcon, LucideIcon> = {
+  message: MessageCircle,
+  tag: Tag,
+  ticket: Ticket,
+  cart: ShoppingCart,
+  wrench: Wrench,
+  briefcase: Briefcase,
+};
+
+type MobileBottomNavProps = {
+  enabled: boolean;
+  signedIn: boolean;
+  isAdmin: boolean;
+  cartCount: number;
+  introDone: boolean;
+  reduced: boolean;
+  /** Diisi Navbar agar bisa dianimasikan bersama top bar saat scroll. */
+  navRef: RefObject<HTMLElement | null>;
+  /** Saat drawer mobile terbuka, bottom nav tidak boleh menerima fokus/AT. */
+  inert?: boolean;
+  onFocusCapture?: () => void;
+};
+
+/**
+ * Navigasi bawah khusus HP (<640px) — floating bar ala aplikasi mobile dengan
+ * tombol tengah "Aksi Cepat" yang membuka bottom sheet.
+ *
+ * Animasi (muncul setelah intro, buka/tutup bottom sheet) memakai GSAP;
+ * scroll hide/show top bar + bottom nav dikoordinasikan oleh Navbar.
+ */
+export function MobileBottomNav({
+  enabled,
+  signedIn,
+  isAdmin,
+  cartCount,
+  introDone,
+  reduced,
+  navRef,
+  inert = false,
+  onFocusCapture,
+}: MobileBottomNavProps) {
+  const pathname = usePathname();
+  const settings = useSettings();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetPathname, setSheetPathname] = useState(pathname);
+  const [prevEnabled, setPrevEnabled] = useState(enabled);
+  const barRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const sheetRootRef = useRef<HTMLDivElement>(null);
+  const sheetBackdropRef = useRef<HTMLDivElement>(null);
+  const sheetPanelRef = useRef<HTMLDivElement>(null);
+  const sheetWasOpenRef = useRef(false);
+
+  // Tutup sheet saat rute berubah atau saat fitur dimatikan (disesuaikan saat
+  // render — pola React agar tidak memicu setState di dalam effect).
+  if (sheetPathname !== pathname) {
+    setSheetPathname(pathname);
+    setSheetOpen(false);
+  }
+  if (prevEnabled !== enabled) {
+    setPrevEnabled(enabled);
+    if (!enabled) setSheetOpen(false);
+  }
+
+  // Beri ruang bawah pada body agar konten/footer tidak tertutup bottom nav.
+  useEffect(() => {
+    if (!enabled) return;
+    document.body.classList.add("lk-has-bottom-nav");
+    return () => document.body.classList.remove("lk-has-bottom-nav");
+  }, [enabled]);
+
+  // Tutup sheet bila layar melebar ke ≥640px (bottom nav disembunyikan CSS).
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 640px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setSheetOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Entrance bar setelah intro selesai (bar inner, agar tidak bentrok dengan
+  // transform scroll-hide pada elemen <nav>).
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    if (!introDone) {
+      gsap.set(bar, { opacity: 0, y: 24 });
+      return;
+    }
+    if (reduced) {
+      gsap.set(bar, { opacity: 1, y: 0 });
+      return;
+    }
+    const tween = gsap.fromTo(
+      bar,
+      { opacity: 0, y: 24 },
+      { opacity: 1, y: 0, duration: 0.5, ease: "power3.out", delay: 0.04 },
+    );
+    return () => {
+      tween.kill();
+    };
+  }, [introDone, reduced]);
+
+  // Posisi awal panel (tersembunyi di bawah viewport) diatur GSAP, bukan
+  // transform CSS, agar `yPercent` tidak bercampur dengan offset piksel.
+  useEffect(() => {
+    const backdrop = sheetBackdropRef.current;
+    const panel = sheetPanelRef.current;
+    if (backdrop) gsap.set(backdrop, { opacity: 0 });
+    if (panel) gsap.set(panel, { yPercent: 100, opacity: 0 });
+  }, []);
+
+  // Animasi buka/tutup bottom sheet (GSAP timeline).
+  useEffect(() => {
+    const backdrop = sheetBackdropRef.current;
+    const panel = sheetPanelRef.current;
+    if (!backdrop || !panel) return;
+
+    if (reduced) {
+      gsap.set(backdrop, { opacity: sheetOpen ? 1 : 0 });
+      gsap.set(panel, {
+        yPercent: sheetOpen ? 0 : 100,
+        opacity: sheetOpen ? 1 : 0,
+      });
+      return;
+    }
+
+    const tl = gsap.timeline();
+    if (sheetOpen) {
+      tl.to(
+        backdrop,
+        { opacity: 1, duration: 0.22, ease: "power2.out" },
+        0,
+      ).to(
+        panel,
+        { yPercent: 0, opacity: 1, duration: 0.42, ease: "power3.out" },
+        0,
+      );
+    } else {
+      tl.to(
+        backdrop,
+        { opacity: 0, duration: 0.16, ease: "power2.in" },
+        0,
+      ).to(
+        panel,
+        { yPercent: 100, opacity: 0, duration: 0.26, ease: "power3.in" },
+        0,
+      );
+    }
+    return () => {
+      tl.kill();
+    };
+  }, [sheetOpen, reduced]);
+
+  // Fokus awal ke tombol tutup saat sheet terbuka; kembalikan fokus ke tombol
+  // "Aksi Cepat" saat ditutup.
+  useEffect(() => {
+    if (sheetOpen) {
+      sheetWasOpenRef.current = true;
+      const raf = window.requestAnimationFrame(() => {
+        closeButtonRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+    if (sheetWasOpenRef.current) {
+      sheetWasOpenRef.current = false;
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+  }, [sheetOpen]);
+
+  // Kunci scroll body + Esc + focus trap saat bottom sheet terbuka.
+  useEffect(() => {
+    if (!sheetOpen) return;
+
+    const body = document.body;
+    const prevOverflow = body.style.overflow;
+    const prevPaddingRight = body.style.paddingRight;
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+    body.style.overflow = "hidden";
+    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setSheetOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const panel = sheetPanelRef.current;
+      if (!panel) return;
+      const focusables = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled])',
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (focusables.length === 0) return;
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (activeEl === first || !panel.contains(activeEl)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (activeEl === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.style.paddingRight = prevPaddingRight;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sheetOpen]);
+
+  if (!enabled) return null;
+
+  const closeSheet = () => setSheetOpen(false);
+
+  const renderItem = (item: (typeof BOTTOM_NAV_ITEMS)[number]) => {
+    const href =
+      item.id === "account"
+        ? resolveAccountHref(signedIn, isAdmin)
+        : item.href;
+    const active = isBottomNavActive(pathname, item.id);
+    const Icon = BOTTOM_ICONS[item.id];
+    return (
+      <Link
+        key={item.id}
+        href={href}
+        aria-current={
+          active
+            ? isExactHref(pathname, href)
+              ? "page"
+              : "true"
+            : undefined
+        }
+        className={cn(
+          "group relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[10px] leading-none font-medium transition-colors",
+          active ? "text-primary" : "text-slate-500 hover:text-primary",
+        )}
+      >
+        <span
+          className={cn(
+            "grid h-8 w-8 place-items-center rounded-xl transition-colors",
+            active && "bg-primary-50",
+          )}
+        >
+          <Icon
+            className="h-[19px] w-[19px]"
+            strokeWidth={active ? 2.4 : 2}
+            aria-hidden="true"
+          />
+        </span>
+        <span className="max-w-full truncate">{item.label}</span>
+      </Link>
+    );
+  };
+
+  return (
+    <>
+      <nav
+        ref={navRef}
+        aria-label="Navigasi bawah"
+        aria-hidden={inert || sheetOpen ? true : undefined}
+        inert={inert || sheetOpen ? true : undefined}
+        onFocusCapture={onFocusCapture}
+        className="fixed inset-x-0 bottom-0 z-[80] px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:hidden"
+      >
+        <div
+          ref={barRef}
+          className="relative mx-auto flex max-w-md items-end justify-between gap-0.5 rounded-[1.75rem] border border-slate-200/90 bg-white/95 px-1.5 py-1.5 shadow-[0_10px_35px_rgba(15,23,42,0.16)] backdrop-blur-xl"
+        >
+          {BOTTOM_NAV_ITEMS.slice(0, 2).map(renderItem)}
+
+          <div className="flex w-[4.25rem] shrink-0 flex-col items-center">
+            <button
+              ref={triggerRef}
+              type="button"
+              onClick={() => setSheetOpen(true)}
+              aria-label="Aksi Cepat"
+              aria-haspopup="dialog"
+              aria-expanded={sheetOpen}
+              aria-controls="quick-actions-sheet"
+              className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-primary text-white shadow-lg shadow-primary/40 ring-4 ring-white transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Zap className="h-6 w-6" aria-hidden="true" />
+            </button>
+            <span
+              className="-mt-0.5 text-[10px] leading-none font-semibold text-primary"
+              aria-hidden="true"
+            >
+              Aksi Cepat
+            </span>
+          </div>
+
+          {BOTTOM_NAV_ITEMS.slice(2).map(renderItem)}
+        </div>
+      </nav>
+
+      <div
+        ref={sheetRootRef}
+        aria-hidden={sheetOpen ? undefined : true}
+        inert={sheetOpen ? undefined : true}
+        className={cn(
+          "fixed inset-0 z-[120] sm:hidden",
+          !sheetOpen && "pointer-events-none",
+        )}
+      >
+        <div
+          ref={sheetBackdropRef}
+          aria-hidden="true"
+          onClick={closeSheet}
+          style={{ opacity: 0 }}
+          className="absolute inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+        />
+        <div
+          ref={sheetPanelRef}
+          id="quick-actions-sheet"
+          role="dialog"
+          aria-modal={sheetOpen ? "true" : undefined}
+          aria-labelledby="quick-actions-title"
+          style={{ opacity: 0 }}
+          className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(15,23,42,0.28)]"
+        >
+          <span
+            aria-hidden="true"
+            className="mx-auto mb-3 block h-1.5 w-10 rounded-full bg-slate-200"
+          />
+          <div className="flex items-start justify-between gap-3 px-1">
+            <div>
+              <h2
+                id="quick-actions-title"
+                className="font-display text-xl font-bold text-secondary"
+              >
+                Aksi Cepat
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Pilih langkah cepat berikutnya.
+              </p>
+            </div>
+            <button
+              ref={closeButtonRef}
+              type="button"
+              onClick={closeSheet}
+              aria-label="Tutup Aksi Cepat"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-secondary"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <ul className="mt-4 grid grid-cols-2 gap-2.5">
+            {QUICK_ACTIONS.map((action) => {
+              const Icon = QUICK_ICONS[action.icon];
+              return (
+                <li key={action.href}>
+                  <Link
+                    href={action.href}
+                    onClick={closeSheet}
+                    className="group flex min-h-[4.5rem] flex-col items-start gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 text-left transition-colors hover:border-primary/30 hover:bg-primary-50/60"
+                  >
+                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary-50 text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm leading-tight font-semibold text-secondary">
+                        {action.label}
+                        {action.href === "/keranjang" && cartCount > 0 && (
+                          <span className="ml-1 text-xs font-bold text-primary">
+                            ({cartCount})
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                        {action.description}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+
+          <TrackedWaButton
+            location="bottom-nav-quick-actions"
+            href={waLink(WA_MESSAGES.general, settings.whatsapp)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={closeSheet}
+            className="mt-3 w-full"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            Chat via WhatsApp
+          </TrackedWaButton>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -210,6 +210,17 @@ p {
   }
 }
 
+/* Navigasi bawah mobile (<640px): beri ruang agar konten/footer tidak
+   tertutup, dan angkat CTA lengket Tools di atas bilah navigasi. */
+@media (max-width: 639px) {
+  body.lk-has-bottom-nav {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  body.lk-has-bottom-nav .tools-sticky-cta {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
 /* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,

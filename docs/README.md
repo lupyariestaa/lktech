@@ -30,6 +30,7 @@ Contoh: `2026-02-14-auth-split-dan-produk.md`
 
 | Tanggal    | Dokumen                                                                 | Status      |
 | ---------- | ----------------------------------------------------------------------- | ----------- |
+| 2026-12-30 | [Upgrade CTA Kontak Responsif & Navigasi Bawah Mobile (GSAP)](2026-12-30-upgrade-cta-dan-nav-bottom.md) | ✅ Selesai (kode + gate lokal); QA manual lintas perangkat terbuka |
 | 2026-12-30 | [Upgrade Navbar — Responsif, Drawer Mobile & Aksesibilitas](2026-12-30-upgrade-navbar-responsif.md) | ✅ Selesai (kode + gate lokal); QA manual lintas perangkat terbuka |
 | 2026-12-30 | [Upgrade SEO Halaman "Jasa Pembuatan Website Tasikmalaya"](2026-12-30-upgrade-seo-jasa-pembuatan-website-tasikmalaya.md) | ✅ Selesai (kode + gate lokal); tugas owner M8–M9 terbuka |
 | 2026-11-15 | [Dashboard Ruang LKTech Tools — Rencana Produk, UX & Eksekusi](2026-11-15-upgrade-dashboard-ruang-tools.md) | ✅ Diimplementasikan (T1–T7); lint/tsc/test 102/build 217/E2E 18 hijau; QA visual 360–1440 lolos; belum commit |
