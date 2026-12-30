@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ArrowUpRight, Clock, Mail, MapPin, MessageCircle } from "lucide-react";
 import { PageHero } from "@/components/page-hero";
 import { ContactForm } from "@/components/contact-form";
@@ -92,6 +93,16 @@ export default async function KontakPage() {
             <p className="mt-2 text-sm leading-relaxed text-muted">
               Ceritakan kebutuhan Anda. Semakin detail, semakin cepat kami bisa
               memberikan solusi yang tepat.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              Mencari jasa website di Tasikmalaya? Lihat{" "}
+              <Link
+                href="/layanan/pembuatan-website/tasikmalaya"
+                className="font-semibold text-primary underline-offset-2 hover:underline"
+              >
+                Jasa Pembuatan Website Tasikmalaya
+              </Link>{" "}
+              untuk layanan lokal maupun remote.
             </p>
             <div className="mt-6">
               <ContactForm />

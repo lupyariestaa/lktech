@@ -7,8 +7,9 @@ import Script from "next/script";
  * komponen tidak menghasilkan apa pun (analytics nonaktif) — tidak mengganggu
  * build/runtime. Vercel Analytics tetap berjalan sebagai sumber utama.
  *
- * Tanpa PII: GA4 default mengirim page_view; event kustom dikirim via
- * `trackEvent` (Vercel) — integrasi dual opsional.
+ * Tanpa PII: GA4 default mengirim page_view; `trackEvent` (Vercel) juga
+ * meneruskan event konversi terpilih ke `window.gtag` bila sudah tersedia
+ * (lihat `analytics-pure.ts` untuk allowlist & sanitasi).
  *
  * F6 (perf): `lazyOnload`, bukan `afterInteractive`. Audit Lighthouse produksi
  * menunjukkan gtag.js menghabiskan ~3,9 dtk script-evaluation pada mobile

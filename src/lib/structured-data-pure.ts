@@ -239,3 +239,127 @@ export function priceValidUntil(from: Date, days = 365): string {
     .toISOString()
     .slice(0, 10);
 }
+
+/* ============================================================
+ * SEO lokal — alamat & node Service per kota (murni & teruji)
+ * ============================================================ */
+
+export type ParsedBusinessAddress = {
+  addressLocality: string;
+  addressRegion?: string;
+  addressCountry: string;
+};
+
+/**
+ * Pecah string lokasi bebas (format dashboard, mis.
+ * "Padakembang, Tasikmalaya, Jawa Barat" = kecamatan, kabupaten/kota, provinsi)
+ * menjadi komponen alamat schema.org yang benar: bagian pertama = lokalitas
+ * (`addressLocality`), bagian terakhir = provinsi (`addressRegion`).
+ */
+export function parseBusinessAddress(location: string): ParsedBusinessAddress {
+  const parts = (location ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (parts.length >= 3) {
+    return {
+      addressLocality: parts[0],
+      addressRegion: parts[parts.length - 1],
+      addressCountry: "ID",
+    };
+  }
+  if (parts.length === 2) {
+    return {
+      addressLocality: parts[0],
+      addressRegion: parts[1],
+      addressCountry: "ID",
+    };
+  }
+  return {
+    addressLocality: parts[0] ?? (location ?? "").trim(),
+    addressCountry: "ID",
+  };
+}
+
+/** Ringkasan paket untuk `OfferCatalog` pada node `Service` lokal. */
+export type LocalServicePackageInput = {
+  name: string;
+  suitedFor: string;
+};
+
+export type LocalServiceNodeInput = {
+  name: string;
+  description: string;
+  serviceType: string;
+  url: string;
+  providerName: string;
+  providerUrl: string;
+  /** Bila diisi, `provider` merujuk node organisasi global via `@id`. */
+  providerId?: string;
+  areaName: string;
+  areaRegion: string;
+  areaCountry?: string;
+  packages?: readonly LocalServicePackageInput[];
+};
+
+/**
+ * Bangun node `Service` lokal (layanan × kota) yang konsisten & jujur:
+ * tanpa `review`/`aggregateRating`, tanpa harga palsu; katalog paket hanya
+ * nama + ringkasan dari data layanan nyata.
+ */
+export function buildLocalServiceNode(input: LocalServiceNodeInput): JsonLd {
+  const packages = (input.packages ?? []).filter(
+    (p) => p && plainText(p.name).length > 0,
+  );
+  const provider =
+    input.providerId && input.providerId.trim().length > 0
+      ? { "@id": input.providerId }
+      : {
+          "@type": "Organization",
+          name: input.providerName,
+          url: input.providerUrl,
+        };
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "@id": `${input.url}#service`,
+    name: input.name,
+    description: input.description,
+    serviceType: input.serviceType,
+    provider,
+    areaServed: {
+      "@type": "City",
+      name: input.areaName,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: input.areaName,
+        addressRegion: input.areaRegion,
+        addressCountry: input.areaCountry ?? "ID",
+      },
+    },
+    url: input.url,
+    ...(packages.length > 0
+      ? {
+          hasOfferCatalog: {
+            "@type": "OfferCatalog",
+            name: `Paket ${input.serviceType}`,
+            itemListElement: packages.map((p) => {
+              const suitedFor = plainText(p.suitedFor);
+              return {
+                "@type": "Offer",
+                name: plainText(p.name),
+                ...(suitedFor ? { description: suitedFor } : {}),
+                itemOffered: {
+                  "@type": "Service",
+                  name: plainText(p.name),
+                  ...(suitedFor ? { description: suitedFor } : {}),
+                },
+              };
+            }),
+          },
+        }
+      : {}),
+  };
+}

@@ -48,6 +48,77 @@ test.describe("halaman publik", () => {
   });
 });
 
+test.describe("SEO lokal: Jasa Pembuatan Website Tasikmalaya", () => {
+  test("/layanan/pembuatan-website/tasikmalaya → 200, title/H1, canonical, JSON-LD, CTA", async ({
+    page,
+  }) => {
+    const res = await page.goto("/layanan/pembuatan-website/tasikmalaya", {
+      waitUntil: "domcontentloaded",
+    });
+    expect(res?.status()).toBe(200);
+    await expect(page).toHaveTitle("Jasa Pembuatan Website Tasikmalaya | LKTech");
+    await expect(page.locator("h1").first()).toHaveText(
+      "Jasa Pembuatan Website Tasikmalaya",
+    );
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      /\/layanan\/pembuatan-website\/tasikmalaya$/,
+    );
+
+    const ldTexts = await page
+      .locator('script[type="application/ld+json"]')
+      .allTextContents();
+    const nodes = ldTexts.flatMap((raw) => {
+      try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [parsed];
+      } catch {
+        return [];
+      }
+    });
+    const service = nodes.find(
+      (n) =>
+        n?.["@type"] === "Service" &&
+        typeof n?.["@id"] === "string" &&
+        n["@id"].endsWith("#service"),
+    );
+    expect(service).toBeTruthy();
+    expect(service.name).toBe("Jasa Pembuatan Website Tasikmalaya");
+    expect(JSON.stringify(service)).not.toContain("aggregateRating");
+    expect(JSON.stringify(service)).not.toContain('"review"');
+    expect(service.provider?.["@id"]).toMatch(/#organization$/);
+    expect(service.hasOfferCatalog?.itemListElement?.length).toBeGreaterThan(0);
+
+    const faq = nodes.find((n) => n?.["@type"] === "FAQPage");
+    expect(faq?.mainEntity?.length).toBeGreaterThanOrEqual(8);
+
+    await expect(page.locator('a[href*="wa.me"]:visible').first()).toBeVisible();
+    await expect(
+      page
+        .locator('a[href="/layanan/pembuatan-website"]')
+        .filter({ hasText: "Detail layanan" })
+        .first(),
+    ).toBeVisible();
+    await expect(page.locator("body")).toContainText(/Padakembang/);
+    await expect(page.locator("body")).toContainText(/Kota & Kabupaten Tasikmalaya/);
+  });
+
+  test("internal link exact keyword dari /layanan/pembuatan-website", async ({
+    page,
+  }) => {
+    const res = await page.goto("/layanan/pembuatan-website", {
+      waitUntil: "domcontentloaded",
+    });
+    expect(res?.status()).toBe(200);
+    await expect(
+      page
+        .locator('a[href="/layanan/pembuatan-website/tasikmalaya"]')
+        .filter({ hasText: "Jasa Pembuatan Website Tasikmalaya" })
+        .first(),
+    ).toBeVisible();
+  });
+});
+
 test.describe("LKTech Tools: landing publik vs ruang privat", () => {
   test("/tools publik, indexable & punya canonical", async ({ page }) => {
     const res = await page.goto("/tools", { waitUntil: "domcontentloaded" });

@@ -113,6 +113,16 @@ export default async function TentangPage() {
               {ABOUT.story.map((paragraph, i) => (
                 <p key={i}>{paragraph}</p>
               ))}
+              <p>
+                Butuh website untuk usaha di Tasikmalaya? Lihat{" "}
+                <Link
+                  href="/layanan/pembuatan-website/tasikmalaya"
+                  className="font-semibold text-primary underline-offset-2 hover:underline"
+                >
+                  Jasa Pembuatan Website Tasikmalaya
+                </Link>{" "}
+                — berbasis di Padakembang, melayani Kota &amp; Kabupaten Tasikmalaya.
+              </p>
             </div>
           </Reveal>
 

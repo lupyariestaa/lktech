@@ -6,6 +6,7 @@ import { taxonomySlug } from "@/lib/article-types";
 import { getProducts } from "@/lib/products";
 import { SERVICES } from "@/lib/services";
 import { getLocationSlugs } from "@/lib/locations";
+import { getPriorityLocalPage } from "@/lib/local-seo-tasikmalaya";
 import { TOOLS } from "@/lib/tools-registry-pure";
 import { TOOL_GUIDES_UPDATED } from "@/lib/tools-guides-pure";
 
@@ -115,16 +116,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.4,
   }));
 
-  // Programmatic SEO (fase S5): layanan × kota terkurasi. Prioritas lebih rendah
-  // dari halaman layanan utama; hanya kombinasi terkurasi (konten unik).
+  // Programmatic SEO (fase S5): layanan × kota terkurasi. Halaman kota generik
+  // prioritas lebih rendah; halaman prioritas (konten khusus) memakai tanggal
+  // kontennya sendiri & prioritas lebih tinggi.
   const locationSlugs = getLocationSlugs();
   const serviceCityRoutes: MetadataRoute.Sitemap = SERVICES.flatMap((s) =>
-    locationSlugs.map((kota) => ({
-      url: `${SITE.url}/layanan/${s.slug}/${kota}`,
-      lastModified: stable,
-      changeFrequency: "monthly" as const,
-      priority: 0.6,
-    })),
+    locationSlugs.map((kota) => {
+      const priority = getPriorityLocalPage(s.slug, kota);
+      return {
+        url: `${SITE.url}/layanan/${s.slug}/${kota}`,
+        lastModified: priority ? toDate(priority.updatedAt, stable) : stable,
+        changeFrequency: "monthly" as const,
+        priority: priority ? 0.8 : 0.6,
+      };
+    }),
   );
 
   // Hub indeks kategori & tag (fase S4) — hanya bila ada isinya.

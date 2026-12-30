@@ -12,6 +12,7 @@ import {
   buildSearchAction,
   buildSameAs,
   jsonLdString,
+  parseBusinessAddress,
 } from "@/lib/structured-data-pure";
 import type { SiteSettings } from "@/lib/settings-types";
 
@@ -39,12 +40,9 @@ export function StructuredData({
   // dengan metadata root layout.
   const seo = resolveSeo(settings.seo);
 
-  // Alamat diturunkan dari pengaturan (dikelola dashboard). Format lokasi
-  // bebas, jadi kita kirim sebagai `addressLocality` bila tidak terurai.
-  const locationParts = settings.location
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  // Alamat diturunkan dari pengaturan (dikelola dashboard). Parser murni
+  // memisahkan lokalitas & provinsi agar `addressRegion` tidak tertukar.
+  const address = parseBusinessAddress(settings.location);
 
   // S3: profil sosial (sameAs) dari pengaturan dashboard (hanya URL http(s)).
   const sameAs = buildSameAs((settings.socials ?? []).map((s) => s.href));
@@ -65,9 +63,9 @@ export function StructuredData({
     priceRange: BUSINESS_PRICE_RANGE,
     address: {
       "@type": "PostalAddress",
-      addressLocality: locationParts[0] ?? settings.location,
-      addressRegion: locationParts[1],
-      addressCountry: "ID",
+      addressLocality: address.addressLocality,
+      ...(address.addressRegion ? { addressRegion: address.addressRegion } : {}),
+      addressCountry: address.addressCountry,
     },
     geo: {
       "@type": "GeoCoordinates",

@@ -24,6 +24,8 @@
 | M5 | Backfill agregat analitik 90 hari (sekali) | — | 🟡 Rendah | ✅ Selesai |
 | M6 | Firestore Rules republish (A4) | Firebase Console | 🟢 Ditunda | ✅ Selesai |
 | M7 | Aktifkan webhook Resend (status delivered/bounced) | Resend dashboard + env | 🟡 Rendah | ⬜ Belum |
+| M8 | Google Business Profile LKTech (Tasikmalaya) | akun Google + verifikasi | 🔴 Tinggi | ⬜ Belum |
+| M9 | NAP konsisten, citations & backlink nyata | akun direktori/komunitas | 🟠 Sedang | ⬜ Belum |
 
 Legenda status: ⬜ Belum · 🔄 Sedang · ✅ Selesai · ⏭️ Ditunda
 
@@ -97,6 +99,7 @@ Tag live terverifikasi: `<meta name="google-site-verification" content="…">` t
 Pilih sesuai kebutuhan. Isi → Vercel → **Redeploy**.
 
 - [x] `NEXT_PUBLIC_GA_ID` — GA4 seluruh situs (`G-XXXXXXX`). ✅ Terpasang (2026-10-15) — `G-HQDT6937K4` live di homepage.
+- [ ] Tandai **key events** GA4 untuk event yang kini diteruskan dari `trackEvent` bila `window.gtag` tersedia (`whatsapp_click`, `lead_submitted`, `package_click`, `cta_click`) di GA4 Admin → Events → Mark as key event. Catatan: skrip GA4 dimuat `lazyOnload`, event sebelum gtag siap tidak diteruskan ke GA4 (tetap di Vercel).
 - [ ] `GSC_SERVICE_ACCOUNT` (JSON service account 1 baris) + `GSC_SITE_URL` — panel `/admin/seo`. ⏭️ Ditunda (butuh Google Cloud, menunggu kartu verifikasi).
 - [ ] `GA4_SERVICE_ACCOUNT` (JSON service account 1 baris) + `GA4_PROPERTY_ID` (ID numerik) — panel GA4 di `/admin/seo`. Opsional: `GA4_CONVERSION_EVENTS` (maks 3 nama event, dipisah koma). ⏭️ Kredensial terpisah dari GSC; butuh akses Viewer pada properti GA4.
 - [ ] `SEO_DISABLED_FEATURES` — kill switch fitur SEO (`gsc`/`audit`/`ga4`, dipisah koma). Kosong = semua aktif. Opsional; dipakai untuk mematikan fitur tanpa redeploy kode (fase D7).
@@ -166,6 +169,46 @@ sudah terpasang & **fail-safe** (menolak semua request bila secret belum diisi).
 
 ---
 
+## M8 — Google Business Profile LKTech (Tasikmalaya)
+
+**Guna:** muncul di hasil lokal Google Maps/Search untuk pencarian jasa website di Tasikmalaya, memperkuat entitas & NAP, dan memberi jalur ulasan asli. Mendukung halaman prioritas `/layanan/pembuatan-website/tasikmalaya`.
+
+- [ ] Buka https://business.google.com → tambah bisnis **LKTech**.
+- [ ] Kategori utama: **Website Designer** (tambahkan kategori sekunder relevan bila ada, jangan mengisi kategori yang tidak sesuai).
+- [ ] Layanan: **Jasa Pembuatan Website** (+ layanan lain yang memang ada di situs: aplikasi mobile, konsultasi teknologi, tools digital).
+- [ ] Area layanan: **Kota Tasikmalaya & Kabupaten Tasikmalaya**. Bila alamat rumah tidak ingin dipublikasikan, pilih bisnis berbasis area layanan dan sembunyikan alamat sesuai kebijakan Google.
+- [ ] Jam operasional: **Senin–Jumat 09:00–17:00, Sabtu 09:00–13:00 WIB, Minggu tutup** — sama dengan `BUSINESS_HOURS` dan JSON-LD.
+- [ ] Kontak & URL konsisten dengan situs: nomor WhatsApp bisnis, email resmi, dan `SITE_URL` (sementara `https://lktech.vercel.app`, perbarui setelah **M3** domain kustom aktif). Tautkan halaman prioritas `/layanan/pembuatan-website/tasikmalaya` bila field URL layanan tersedia.
+- [ ] Deskripsi bisnis jujur: sebutkan jasa pembuatan website, aplikasi mobile, konsultasi teknologi; berbasis di Padakembang, Kabupaten Tasikmalaya; layanan remote untuk luar kota. **Jangan** menulis ISO/SLA/99.9%/24/7/250+ klien/"nomor 1"/"dijamin peringkat".
+- [ ] Unggah foto asli (logo, workspace/tim, contoh pekerjaan yang memang milik sendiri — jangan stok/testimoni palsu).
+- [ ] Selesaikan verifikasi Google (kartu pos/telepon/video sesuai opsi yang tersedia).
+- [ ] Minta ulasan dari klien nyata setelah proyek selesai — **tanpa insentif, tanpa memilihkan bintang**; tanggapi ulasan dengan sopan. Jangan membuat ulasan sendiri.
+- [ ] Pantau menu Performa (views, calls, website clicks) & pesan secara berkala.
+
+**Status:** ⬜ Belum
+**Catatan:** ikuti kebijakan Google Business Profile (terutama aturan bisnis berbasis area layanan). Jangan mengklaim alamat/kantor fisik yang tidak ada. Koordinasi dengan **M3** agar URL/NAP diperbarui saat domain kustom aktif.
+
+---
+
+## M9 — NAP konsisten, citations & backlink nyata
+
+**Guna:** memperkuat sinyal lokal & entitas untuk kata kunci "Jasa Pembuatan Website Tasikmalaya" lewat konsistensi data bisnis dan referensi yang benar-benar ada.
+
+**Prasyarat/koordinasi:** **M3** (domain kustom) — lakukan setelah domain final atau siap memperbarui URL di semua tempat.
+
+- [ ] Tetapkan NAP kanonik: Nama **LKTech**, lokasi **Padakembang, Kabupaten Tasikmalaya, Jawa Barat** (sesuai `settings.location` & JSON-LD), nomor WhatsApp bisnis, email resmi, jam kerja `BUSINESS_HOURS`, URL situs.
+- [ ] Samakan NAP di profil yang benar-benar dikelola: Google Business Profile (M8), Instagram, LinkedIn, halaman kontak situs, dan direktori lokal relevan (mis. direktori UMKM/komunitas Tasikmalaya) — **hanya** yang nyata & relevan.
+- [ ] Daftarkan layanan di platform/direktori yang sesuai konteks (bukan spam direktori massal): komunitas bisnis lokal, marketplace jasa, atau mitra teknologi.
+- [ ] Bangun backlink nyata secara alami: kolaborasi acara/komunitas lokal, artikel tamu yang bermanfaat, profil mitra/pemasok, portofolio klien (dengan izin) yang menaut ke situs.
+- [ ] Hindari: membeli backlink, link farm, komentar spam, PBN, pertukaran link massal.
+- [ ] Catat daftar URL citations/backlink di dokumen internal; cek berkala agar NAP tidak usang.
+- [ ] Setelah **M3** domain kustom aktif: perbarui URL di GBP, GSC (M1), sitemap, dan semua citations.
+
+**Status:** ⬜ Belum
+**Catatan:** fokus kualitas & konsistensi, bukan jumlah. Backlink tidak menjamin peringkat instan.
+
+---
+
 ## Catatan tugas baru
 
 > Tambahkan tugas manual baru di sini saat muncul (mis. butuh akun lain,
@@ -186,3 +229,4 @@ sudah terpasang & **fail-safe** (menolak semua request bila secret belum diisi).
 | 2026-10-15 | **M4 🔄 Sebagian** — GA4 (`G-HQDT6937K4`) + Upstash terpasang; GSC API ditunda (butuh Google Cloud). |
 | 2026-10-26 | **M7 ditambahkan** — aktifkan webhook Resend (`EM-P2`); kode fail-safe sudah terpasang, butuh signing secret + domain terverifikasi (M3). |
 | 2026-12-23 | **M4** — env Upstash yang sudah terpasang kini juga dipakai cache dashboard/analitik lintas instance; cek mode di Settings > Lanjutan & Sistem. |
+| 2026-12-30 | **M8 & M9 ditambahkan** — Google Business Profile (kategori Website Designer, area Kota & Kabupaten Tasikmalaya, jam sesuai `BUSINESS_HOURS`, ulasan asli tanpa insentif) + NAP/citations/backlink nyata; koordinasi M3. Terkait upgrade SEO `/layanan/pembuatan-website/tasikmalaya` (termasuk penandaan key events GA4 manual). |

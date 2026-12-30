@@ -7,12 +7,18 @@ import { FaqAccordion } from "@/components/faq-accordion";
 import { CtaContact } from "@/components/sections/cta-contact";
 import { TrackedWaButton } from "@/components/tracked-wa-button";
 import { JsonLdScript } from "@/components/json-ld-script";
+import { PriorityLocalSections } from "@/components/local-seo/priority-local-sections";
 import { SERVICES, getService } from "@/lib/services";
 import { getLocation, getLocationSlugs, isKnownLocation, serviceCityIntro } from "@/lib/locations";
+import { getPriorityLocalPage } from "@/lib/local-seo-tasikmalaya";
 import { getSiteSettings } from "@/lib/settings";
 import { waLink } from "@/lib/whatsapp";
 import { SITE } from "@/lib/site";
-import { buildBreadcrumb, buildFaqPage } from "@/lib/structured-data-pure";
+import {
+  buildBreadcrumb,
+  buildFaqPage,
+  buildLocalServiceNode,
+} from "@/lib/structured-data-pure";
 
 type Params = { slug: string; kota: string };
 
@@ -50,15 +56,20 @@ export async function generateMetadata({
     return { title: "Tidak ditemukan", robots: { index: false, follow: false } };
   }
 
-  const title = `Jasa ${service.title} di ${loc.name}`;
-  const description = `${service.title} profesional untuk bisnis di ${loc.name}, ${loc.province}. ${service.tagline} Konsultasi gratis.`;
+  // Halaman prioritas punya title/description khusus (kata kunci utama);
+  // halaman kota lain mempertahankan pola programmatic lama.
+  const priority = getPriorityLocalPage(slug, kota);
+  const title = priority?.metaTitle ?? `Jasa ${service.title} di ${loc.name}`;
+  const description =
+    priority?.metaDescription ??
+    `${service.title} profesional untuk bisnis di ${loc.name}, ${loc.province}. ${service.tagline} Konsultasi gratis.`;
 
   return {
     title,
     description,
     alternates: { canonical: `/layanan/${slug}/${kota}` },
     openGraph: {
-      title,
+      title: priority ? `${priority.metaTitle} | LKTech` : title,
       description,
       url: `/layanan/${slug}/${kota}`,
       type: "website",
@@ -79,6 +90,9 @@ export default async function LayananKotaPage({
   if (!service || !loc) notFound();
 
   const settings = await getSiteSettings();
+  // Konten prioritas khusus (Tasikmalaya × Pembuatan Website). Bila tidak ada,
+  // halaman memakai konten generik programmatic seperti sebelumnya.
+  const priority = getPriorityLocalPage(service.slug, loc.slug);
   // Pembuka unik per (layanan × kota) — paragraf 1 (relevansi layanan), 2 (konteks kota).
   const introParagraphs = serviceCityIntro(service.slug, loc).split("\n\n");
   const waHref = waLink(
@@ -94,20 +108,22 @@ export default async function LayananKotaPage({
   const url = `${SITE.url}/layanan/${slug}/${kota}`;
 
   // JSON-LD: Service (lokal), BreadcrumbList, FAQPage (lokal).
-  const serviceLd = {
-    "@context": "https://schema.org",
-    "@type": "Service",
-    name: `Jasa ${service.title} di ${loc.name}`,
-    description: service.description,
+  // `provider` merujuk node ProfessionalService global lewat `@id`.
+  const serviceLd = buildLocalServiceNode({
+    name: priority?.h1 ?? `Jasa ${service.title} di ${loc.name}`,
+    description: priority?.heroDescription ?? service.description,
     serviceType: service.title,
-    provider: { "@type": "Organization", name: SITE.name, url: SITE.url },
-    areaServed: {
-      "@type": "City",
-      name: loc.name,
-      address: { "@type": "PostalAddress", addressLocality: loc.name, addressRegion: loc.province, addressCountry: "ID" },
-    },
     url,
-  };
+    providerName: SITE.name,
+    providerUrl: SITE.url,
+    providerId: `${SITE.url}/#organization`,
+    areaName: loc.name,
+    areaRegion: loc.province,
+    packages: service.detail.packages.map((p) => ({
+      name: p.name,
+      suitedFor: p.suitedFor,
+    })),
+  });
   const breadcrumbLd = buildBreadcrumb(
     [
       { label: "Beranda", href: "/" },
@@ -117,7 +133,7 @@ export default async function LayananKotaPage({
     ],
     SITE.url,
   );
-  const faqLd = buildFaqPage(loc.localFaqs);
+  const faqLd = buildFaqPage(priority?.faqs ?? loc.localFaqs);
 
   return (
     <>
@@ -133,14 +149,24 @@ export default async function LayananKotaPage({
           { label: service.title, href: `/layanan/${slug}` },
           { label: loc.name },
         ]}
-        eyebrow={`${service.title} · ${loc.name}`}
+        eyebrow={priority?.eyebrow ?? `${service.title} · ${loc.name}`}
         title={
-          <>
-            Jasa {service.title} di{" "}
-            <span className="text-gradient">{loc.name}</span>
-          </>
+          priority ? (
+            <>
+              {priority.h1Prefix}{" "}
+              <span className="text-gradient">{priority.h1Highlight}</span>
+            </>
+          ) : (
+            <>
+              Jasa {service.title} di{" "}
+              <span className="text-gradient">{loc.name}</span>
+            </>
+          )
         }
-        description={`${service.tagline} Melayani bisnis di ${loc.name}, ${loc.province}.`}
+        description={
+          priority?.heroDescription ??
+          `${service.tagline} Melayani bisnis di ${loc.name}, ${loc.province}.`
+        }
       >
         <div className="flex flex-wrap items-center gap-3">
           <TrackedWaButton
@@ -164,147 +190,197 @@ export default async function LayananKotaPage({
         </div>
       </PageHero>
 
-      <div className="bg-white">
-        <div className="mx-auto max-w-4xl px-6 py-16">
-          {/* Konteks lokal (UNIK per kota) */}
-          <section>
-            <h2 className="flex items-center gap-2 text-xl font-bold text-secondary">
-              <MapPin className="h-5 w-5 text-primary" aria-hidden="true" />
-              {service.title} untuk bisnis di {loc.name}
-            </h2>
-            {introParagraphs.map((p, i) => (
-              <p key={i} className="mt-4 text-sm leading-relaxed text-slate-700">
-                {p}
-              </p>
-            ))}
-          </section>
-
-          {/* Industri relevan */}
-          {loc.industries.length > 0 && (
-            <section className="mt-12">
-              <h2 className="text-xl font-bold text-secondary">
-                Sektor yang kami bantu di {loc.name}
-              </h2>
-              <div className="mt-5 flex flex-wrap gap-2.5">
-                {loc.industries.map((ind) => (
-                  <span
-                    key={ind}
-                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface px-4 py-2 text-sm text-slate-700"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    {ind}
-                  </span>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Kenapa LKTech untuk kota ini */}
-          {loc.whyLocal.length > 0 && (
-            <section className="mt-12 rounded-3xl border border-primary-100 bg-primary-50/50 p-6 sm:p-7">
-              <h2 className="text-sm font-bold text-secondary">
-                Kenapa LKTech untuk {loc.name}?
-              </h2>
-              <ul className="mt-4 flex flex-col gap-3">
-                {loc.whyLocal.map((w) => (
-                  <li key={w} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-white">
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    </span>
-                    <span className="text-sm text-slate-700">{w}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {/* Paket ringkas (dari layanan) */}
-          {service.detail.packages.length > 0 && (
-            <section className="mt-12">
-              <h2 className="text-xl font-bold text-secondary">
-                Paket {service.title}
-              </h2>
-              <p className="mt-2 text-sm text-muted">
-                Harga transparan, bisa disesuaikan dengan kebutuhan bisnis Anda di {loc.name}.
-              </p>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {service.detail.packages.slice(0, 3).map((p) => (
-                  <div
-                    key={p.name}
-                    className="flex flex-col rounded-2xl border border-slate-100 bg-surface p-5"
-                  >
-                    <span className="text-sm font-bold text-secondary">{p.name}</span>
-                    <span className="mt-1 text-xs text-muted">{p.suitedFor}</span>
-                    <ul className="mt-3 flex flex-col gap-1.5">
-                      {p.points.slice(0, 4).map((pt) => (
-                        <li key={pt} className="flex items-start gap-2 text-xs text-slate-600">
-                          <Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
-                          {pt}
-                        </li>
-                      ))}
-                    </ul>
+      {priority ? (
+        <>
+          <PriorityLocalSections
+            content={priority}
+            packages={service.detail.packages}
+            serviceSlug={slug}
+            serviceTitle={service.title}
+          />
+          <div className="bg-white">
+            <div className="mx-auto max-w-4xl px-6 pb-16">
+              {/* Internal linking regional */}
+              {nearby.length > 0 && (
+                <section className="border-t border-slate-200 pt-8">
+                  <h2 className="text-sm font-bold text-secondary">Layanan di kota sekitar</h2>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    {nearby.map((l) => (
+                      <Link
+                        key={l.slug}
+                        href={`/layanan/${slug}/${l.slug}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-700 transition-colors hover:border-primary/30 hover:text-primary"
+                      >
+                        {service.title} di {l.name}
+                      </Link>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <Link
-                href={`/layanan/${slug}#paket`}
-                className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary"
-              >
-                Lihat detail paket
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </section>
-          )}
+                </section>
+              )}
 
-          {/* FAQ lokal (UNIK per kota) */}
-          {loc.localFaqs.length > 0 && (
-            <section className="mt-12">
-              <h2 className="text-xl font-bold text-secondary">
-                Pertanyaan seputar {service.title} di {loc.name}
+              {/* Layanan lain di kota yang sama */}
+              <section className="mt-10 border-t border-slate-200 pt-8">
+                <h2 className="text-sm font-bold text-secondary">
+                  Layanan lain di {loc.name}
+                </h2>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {SERVICES.filter((s) => s.slug !== slug).map((s) => (
+                    <Link
+                      key={s.slug}
+                      href={`/layanan/${s.slug}/${kota}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-700 transition-colors hover:border-primary/30 hover:text-primary"
+                    >
+                      {s.title} di {loc.name}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="bg-white">
+          <div className="mx-auto max-w-4xl px-6 py-16">
+            {/* Konteks lokal (UNIK per kota) */}
+            <section>
+              <h2 className="flex items-center gap-2 text-xl font-bold text-secondary">
+                <MapPin className="h-5 w-5 text-primary" aria-hidden="true" />
+                {service.title} untuk bisnis di {loc.name}
               </h2>
-              <div className="mt-6">
-                <FaqAccordion items={loc.localFaqs} />
-              </div>
+              {introParagraphs.map((p, i) => (
+                <p key={i} className="mt-4 text-sm leading-relaxed text-slate-700">
+                  {p}
+                </p>
+              ))}
             </section>
-          )}
 
-          {/* Internal linking regional */}
-          {nearby.length > 0 && (
+            {/* Industri relevan */}
+            {loc.industries.length > 0 && (
+              <section className="mt-12">
+                <h2 className="text-xl font-bold text-secondary">
+                  Sektor yang kami bantu di {loc.name}
+                </h2>
+                <div className="mt-5 flex flex-wrap gap-2.5">
+                  {loc.industries.map((ind) => (
+                    <span
+                      key={ind}
+                      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface px-4 py-2 text-sm text-slate-700"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      {ind}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Kenapa LKTech untuk kota ini */}
+            {loc.whyLocal.length > 0 && (
+              <section className="mt-12 rounded-3xl border border-primary-100 bg-primary-50/50 p-6 sm:p-7">
+                <h2 className="text-sm font-bold text-secondary">
+                  Kenapa LKTech untuk {loc.name}?
+                </h2>
+                <ul className="mt-4 flex flex-col gap-3">
+                  {loc.whyLocal.map((w) => (
+                    <li key={w} className="flex items-start gap-2.5">
+                      <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-primary text-white">
+                        <Check className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                      <span className="text-sm text-slate-700">{w}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* Paket ringkas (dari layanan) */}
+            {service.detail.packages.length > 0 && (
+              <section className="mt-12">
+                <h2 className="text-xl font-bold text-secondary">
+                  Paket {service.title}
+                </h2>
+                <p className="mt-2 text-sm text-muted">
+                  Harga transparan, bisa disesuaikan dengan kebutuhan bisnis Anda di {loc.name}.
+                </p>
+                <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {service.detail.packages.slice(0, 3).map((p) => (
+                    <div
+                      key={p.name}
+                      className="flex flex-col rounded-2xl border border-slate-100 bg-surface p-5"
+                    >
+                      <span className="text-sm font-bold text-secondary">{p.name}</span>
+                      <span className="mt-1 text-xs text-muted">{p.suitedFor}</span>
+                      <ul className="mt-3 flex flex-col gap-1.5">
+                        {p.points.slice(0, 4).map((pt) => (
+                          <li key={pt} className="flex items-start gap-2 text-xs text-slate-600">
+                            <Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                            {pt}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+                <Link
+                  href={`/layanan/${slug}#paket`}
+                  className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary"
+                >
+                  Lihat detail paket
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </section>
+            )}
+
+            {/* FAQ lokal (UNIK per kota) */}
+            {loc.localFaqs.length > 0 && (
+              <section className="mt-12">
+                <h2 className="text-xl font-bold text-secondary">
+                  Pertanyaan seputar {service.title} di {loc.name}
+                </h2>
+                <div className="mt-6">
+                  <FaqAccordion items={loc.localFaqs} />
+                </div>
+              </section>
+            )}
+
+            {/* Internal linking regional */}
+            {nearby.length > 0 && (
+              <section className="mt-12 border-t border-slate-200 pt-8">
+                <h2 className="text-sm font-bold text-secondary">Layanan di kota sekitar</h2>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {nearby.map((l) => (
+                    <Link
+                      key={l.slug}
+                      href={`/layanan/${slug}/${l.slug}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-700 transition-colors hover:border-primary/30 hover:text-primary"
+                    >
+                      {service.title} di {l.name}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Layanan lain di kota yang sama */}
             <section className="mt-12 border-t border-slate-200 pt-8">
-              <h2 className="text-sm font-bold text-secondary">Layanan di kota sekitar</h2>
+              <h2 className="text-sm font-bold text-secondary">
+                Layanan lain di {loc.name}
+              </h2>
               <div className="mt-4 flex flex-wrap gap-3">
-                {nearby.map((l) => (
+                {SERVICES.filter((s) => s.slug !== slug).map((s) => (
                   <Link
-                    key={l.slug}
-                    href={`/layanan/${slug}/${l.slug}`}
+                    key={s.slug}
+                    href={`/layanan/${s.slug}/${kota}`}
                     className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-700 transition-colors hover:border-primary/30 hover:text-primary"
                   >
-                    {service.title} di {l.name}
+                    {s.title} di {loc.name}
                   </Link>
                 ))}
               </div>
             </section>
-          )}
-
-          {/* Layanan lain di kota yang sama */}
-          <section className="mt-12 border-t border-slate-200 pt-8">
-            <h2 className="text-sm font-bold text-secondary">
-              Layanan lain di {loc.name}
-            </h2>
-            <div className="mt-4 flex flex-wrap gap-3">
-              {SERVICES.filter((s) => s.slug !== slug).map((s) => (
-                <Link
-                  key={s.slug}
-                  href={`/layanan/${s.slug}/${kota}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-4 py-2 text-sm text-slate-700 transition-colors hover:border-primary/30 hover:text-primary"
-                >
-                  {s.title} di {loc.name}
-                </Link>
-              ))}
-            </div>
-          </section>
+          </div>
         </div>
-      </div>
+      )}
 
       <CtaContact />
     </>

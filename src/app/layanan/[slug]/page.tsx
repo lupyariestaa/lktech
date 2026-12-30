@@ -26,6 +26,7 @@ import { SITE } from "@/lib/site";
 import { getArticles } from "@/lib/articles";
 import { categoriesForService } from "@/lib/article-ui";
 import { LOCATIONS } from "@/lib/locations";
+import { getServiceCityLinkLabel } from "@/lib/local-seo-tasikmalaya";
 import { buildBreadcrumb, buildFaqPage } from "@/lib/structured-data-pure";
 import { JsonLdScript } from "@/components/json-ld-script";
 
@@ -543,7 +544,7 @@ export default async function LayananDetailPage({
                   href={`/layanan/${service.slug}/${l.slug}`}
                   className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700 transition-colors hover:border-primary/30 hover:text-primary"
                 >
-                  {service.title} di {l.name}
+                  {getServiceCityLinkLabel(service.slug, l.slug, service.title, l.name)}
                 </Link>
               ))}
             </div>

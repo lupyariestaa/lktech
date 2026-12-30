@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { track } from "@vercel/analytics";
+import { toGa4Event, type AnalyticsProps } from "@/lib/analytics-pure";
 
 /**
  * Pelacakan event konversi terpusat (Vercel Web Analytics).
@@ -17,11 +18,19 @@ import { track } from "@vercel/analytics";
  */
 
 /** Properti yang diizinkan pada event (primitif â€” sesuai batas Vercel). */
-type EventProps = Record<string, string | number | boolean | null | undefined>;
+type EventProps = AnalyticsProps;
+
+type GtagFn = (...args: unknown[]) => void;
 
 /**
  * Kirim satu event analitik. Aman dipanggil di mana saja (client).
  * Tidak melakukan apa pun di server atau bila API gagal.
+ *
+ * Event selalu dikirim ke Vercel Web Analytics. Bila GA4 sudah termuat
+ * (`window.gtag` tersedia), event konversi terpilih (allowlist) diteruskan
+ * dengan properti yang sudah disanitasi — tanpa PII. Catatan: karena skrip
+ * GA4 dimuat `lazyOnload`, event yang terjadi sebelum gtag siap tidak
+ * diteruskan (Vercel tetap mencatat).
  */
 export function trackEvent(name: string, props?: EventProps): void {
   if (typeof window === "undefined") return;
@@ -29,6 +38,15 @@ export function trackEvent(name: string, props?: EventProps): void {
     track(name, props);
   } catch {
     /* analytics tidak boleh mengganggu aplikasi */
+  }
+  try {
+    const gaEvent = toGa4Event(name, props);
+    const gtag = (window as Window & { gtag?: GtagFn }).gtag;
+    if (gaEvent && typeof gtag === "function") {
+      gtag("event", gaEvent.name, gaEvent.params);
+    }
+  } catch {
+    /* penerusan GA4 tidak boleh mengganggu aplikasi */
   }
 }
 
