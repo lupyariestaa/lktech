@@ -284,6 +284,133 @@ test.describe("navigasi bawah mobile", () => {
         () => document.documentElement.scrollWidth - window.innerWidth,
       ),
     ).toBeLessThanOrEqual(0);
+
+    // Konten sheet sendiri juga tidak overflow horizontal di 320px.
+    const sheetOverflow = await panel.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(sheetOverflow).toBeLessThanOrEqual(0);
+  });
+
+  test("sheet: aria-describedby, kartu sejajar per baris, dan latar inert", async ({
+    page,
+  }) => {
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const { panel } = await openQuickActions(page);
+    await expect(panel).toHaveAttribute(
+      "aria-describedby",
+      "quick-actions-desc",
+    );
+    await expect(panel.locator("#quick-actions-desc")).toHaveText(
+      /langkah cepat/i,
+    );
+
+    const cards = panel.locator("ul > li > a");
+    await expect(cards).toHaveCount(6);
+    const heights = await cards.evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().height)),
+    );
+    for (let i = 0; i < heights.length; i += 2) {
+      expect(Math.abs(heights[i] - (heights[i + 1] ?? heights[i]))).toBeLessThanOrEqual(
+        1,
+      );
+    }
+
+    // Seluruh latar (header, main, footer, bottom nav, skip link) inert;
+    // sheet sendiri tetap interaktif.
+    for (const sel of [
+      "header",
+      "main",
+      "footer",
+      'nav[aria-label="Navigasi bawah"]',
+    ]) {
+      expect(
+        await page
+          .locator(sel)
+          .first()
+          .evaluate((el) => (el as HTMLElement & { inert: boolean }).inert),
+      ).toBe(true);
+    }
+    expect(
+      await panel.evaluate((el) => (el as HTMLElement & { inert: boolean }).inert),
+    ).toBe(false);
+
+    await page.keyboard.press("Escape");
+    await expect(panel).not.toHaveAttribute("aria-modal", "true");
+    await expect
+      .poll(async () =>
+        page
+          .locator("header")
+          .evaluate((el) => (el as HTMLElement & { inert: boolean }).inert),
+      )
+      .toBe(false);
+  });
+
+  test("Aksi Cepat: drag handle ke bawah menutup sheet, drag kecil kembali", async ({
+    page,
+  }) => {
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const { panel, trigger } = await openQuickActions(page);
+    // Tunggu animasi buka GSAP selesai (posisi panel stabil) sebelum mengukur.
+    let lastY = -1;
+    await expect
+      .poll(
+        async () => {
+          const y = (await panel.boundingBox())?.y ?? 0;
+          const stable = Math.abs(y - lastY) < 0.5;
+          lastY = y;
+          return stable;
+        },
+        { intervals: [120] },
+      )
+      .toBe(true);
+
+    const handle = panel.locator("[data-drag-handle]");
+    const hb = await handle.boundingBox();
+    expect(hb).not.toBeNull();
+    const startX = hb!.x + hb!.width / 2;
+    const startY = hb!.y + hb!.height / 2;
+
+    const settled = await panel.boundingBox();
+    expect(settled).not.toBeNull();
+
+    // Drag kecil di bawah ambang → posisi kembali seperti semula.
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY + 30, { steps: 4 });
+    await page.mouse.up();
+    await expect(panel).toHaveAttribute("aria-modal", "true");
+    await expect
+      .poll(async () => {
+        const box = await panel.boundingBox();
+        return box ? Math.abs(box.y - settled!.y) : 999;
+      })
+      .toBeLessThan(2);
+
+    // Drag melewati ambang → sheet tertutup & fokus kembali ke trigger.
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY + 180, { steps: 6 });
+    await page.mouse.up();
+    await expect(panel).not.toHaveAttribute("aria-modal", "true");
+    await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+    await expect(trigger).toBeFocused();
+  });
+
+  test("bottom nav off: tombol akun di top bar muncul kembali (<640px)", async ({
+    page,
+  }) => {
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const accountLink = page.locator('header a[href="/masuk"]');
+    await expect(accountLink).toBeHidden();
+
+    const menu = await openDrawer(page);
+    const toggle = menu.getByRole("switch", { name: "Navigasi bawah" });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(bottomNav(page)).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(accountLink).toBeVisible();
   });
 });
 

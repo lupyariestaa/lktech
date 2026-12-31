@@ -215,6 +215,53 @@ test.describe("navbar bertingkat (desktop)", () => {
       desktopNav.getByRole("link", { name: "Promo & Kupon" }),
     ).toHaveAttribute("aria-current", "page");
   });
+
+  test("dropdown Layanan muat & dapat di-scroll di viewport pendek", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const desktopNav = page.locator("header nav > ul");
+    const trigger = desktopNav
+      .getByRole("link", { name: "Layanan", exact: true })
+      .first();
+
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await trigger.hover();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true", {
+        timeout: 1500,
+      });
+    }).toPass({ timeout: 15_000 });
+
+    const panelId = await trigger.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+    const panel = page.locator(`#${panelId}`);
+    const list = panel.locator("ul");
+    const metrics = await list.evaluate((el) => ({
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      overflowY: getComputedStyle(el).overflowY,
+    }));
+    expect(metrics.overflowY).toBe("auto");
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+
+    // Panel (termasuk padding) tetap berada di dalam viewport pendek.
+    const panelBox = await panel.boundingBox();
+    expect(panelBox).not.toBeNull();
+    expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(420);
+
+    // Item terakhir tetap dapat dijangkau dengan scroll di dalam panel.
+    await expect(async () => {
+      await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      const last = panel.locator("ul > li > a").last();
+      await last.scrollIntoViewIfNeeded();
+      const box = await last.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(420);
+    }).toPass({ timeout: 5000 });
+  });
 });
 
 test.describe("navbar bertingkat (mobile)", () => {
@@ -323,6 +370,72 @@ test.describe("navbar bertingkat (mobile)", () => {
     await expect(hamburger).toHaveAttribute("aria-expanded", "false");
     await expect(menu).toHaveAttribute("aria-hidden", "true");
   });
+
+  test("drawer melayang di luar header & backdrop menutup di 360x640", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const menu = await openMobileMenu(page);
+    expect(await menu.evaluate((el) => el.closest("header") === null)).toBe(
+      true,
+    );
+
+    // Header tetap setinggi top bar, tidak ikut membesar bersama panel.
+    const headerBox = await page.locator("header").first().boundingBox();
+    expect(headerBox?.height ?? 999).toBeLessThanOrEqual(76);
+
+    // Panel dibatasi setinggi viewport & masih menyisakan area backdrop.
+    const box = await menu.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(640);
+
+    const hamburger = page.getByRole("button", { name: /menu navigasi/i });
+    // Klik di sisi kanan panel (masih di dalam viewport) → backdrop.
+    await page.mouse.click(356, 300);
+    await expect(hamburger).toHaveAttribute("aria-expanded", "false");
+    await expect(menu).toHaveAttribute("aria-hidden", "true");
+    await expect(hamburger).toBeFocused();
+  });
+
+  test("drawer: fokus awal di panel, latar & aksi top bar inert", async ({
+    page,
+  }) => {
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const menu = await openMobileMenu(page);
+
+    // Fokus awal masuk ke item pertama panel (bukan tertinggal di hamburger).
+    await expect(menu.locator("a").first()).toBeFocused();
+
+    // Logo & aksi top bar tidak dapat difokus/diklik selama drawer terbuka.
+    for (const sel of [
+      'header nav a[aria-label="LKTech"]',
+      'header a[href="/keranjang"]',
+    ]) {
+      expect(
+        await page
+          .locator(sel)
+          .evaluate((el) => el.closest("[inert]") !== null),
+      ).toBe(true);
+    }
+    for (const sel of ["main", "footer", 'nav[aria-label="Navigasi bawah"]']) {
+      expect(
+        await page
+          .locator(sel)
+          .first()
+          .evaluate((el) => (el as HTMLElement & { inert: boolean }).inert),
+      ).toBe(true);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveAttribute("aria-hidden", "true");
+    expect(
+      await page
+        .locator("main")
+        .first()
+        .evaluate((el) => (el as HTMLElement & { inert: boolean }).inert),
+    ).toBe(false);
+  });
 });
 
 test.describe("navbar responsif", () => {
@@ -374,6 +487,21 @@ test.describe("navbar responsif", () => {
         () => document.documentElement.scrollWidth - window.innerWidth,
       ),
     ).toBeLessThanOrEqual(0);
+  });
+
+  test("logo punya target sentuh ≥44px di mobile & desktop", async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 1280, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+      const logo = await logoBox(page);
+      expect(logo?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(logo?.width ?? 0).toBeGreaterThan(120);
+    }
   });
 
   for (const vp of [

@@ -13,6 +13,7 @@ import {
   ShoppingCart,
   UserRound,
   LayoutDashboard,
+  PanelBottom,
 } from "lucide-react";
 import {
   buildNavMenu,
@@ -22,6 +23,7 @@ import {
   type NavItem,
 } from "@/lib/nav";
 import { nextMobileChromeHidden } from "@/lib/mobile-nav";
+import { inertOtherBodyChildren } from "@/lib/background-inert";
 import { SERVICES } from "@/lib/services";
 import { waLink, WA_MESSAGES } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
@@ -76,8 +78,10 @@ function DesktopItem({
   const active = isNavItemActive(pathname, item);
 
   const linkClass = cn(
-    "group relative inline-flex items-center gap-1 px-3.5 py-2 text-sm font-medium transition-colors",
-    active ? "text-primary" : "text-slate-600 hover:text-primary",
+    "group relative inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-sm font-medium transition-colors duration-200",
+    active
+      ? "bg-primary-50 text-primary"
+      : "text-slate-600 hover:bg-slate-100/80 hover:text-secondary",
   );
 
   if (!item.children) {
@@ -89,12 +93,6 @@ function DesktopItem({
           aria-current={ariaCurrent(pathname, item.href, active)}
         >
           {item.label}
-          <span
-            className={cn(
-              "absolute inset-x-3.5 bottom-1 h-0.5 origin-left rounded-full bg-primary transition-transform duration-300",
-              active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100",
-            )}
-          />
         </Link>
       </li>
     );
@@ -133,16 +131,10 @@ function DesktopItem({
         {item.label}
         <ChevronDown
           className={cn(
-            "h-3.5 w-3.5 transition-transform duration-300",
+            "h-3.5 w-3.5 opacity-70 transition-transform duration-300",
             open && "rotate-180",
           )}
           aria-hidden="true"
-        />
-        <span
-          className={cn(
-            "absolute inset-x-3.5 bottom-1 h-0.5 origin-left rounded-full bg-primary transition-transform duration-300",
-            active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100",
-          )}
         />
       </Link>
 
@@ -151,13 +143,13 @@ function DesktopItem({
         aria-hidden={open ? undefined : true}
         inert={open ? undefined : true}
         className={cn(
-          "absolute top-full left-1/2 z-50 w-80 -translate-x-1/2 pt-2 transition-all duration-200",
+          "absolute top-full left-1/2 z-50 w-[21rem] -translate-x-1/2 pt-3 transition-all duration-200",
           open
             ? "pointer-events-auto translate-y-0 opacity-100"
             : "pointer-events-none -translate-y-1 opacity-0",
         )}
       >
-        <ul className="overflow-hidden rounded-2xl border border-slate-100 bg-white p-2 shadow-xl shadow-slate-900/10">
+        <ul className="max-h-[min(65dvh,27rem)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200/80 bg-white p-2 shadow-2xl shadow-slate-900/15">
           {item.children.map((child) => {
             const childActive = isNavChildActive(pathname, child);
             return (
@@ -166,8 +158,10 @@ function DesktopItem({
                   href={child.href}
                   aria-current={ariaCurrent(pathname, child.href, childActive)}
                   className={cn(
-                    "flex flex-col rounded-xl px-3.5 py-2.5 transition-colors hover:bg-primary-50",
-                    childActive && "bg-primary-50",
+                    "flex flex-col rounded-xl px-3 py-2.5 transition-colors",
+                    childActive
+                      ? "bg-primary-50"
+                      : "hover:bg-slate-50",
                   )}
                 >
                   <span
@@ -201,6 +195,7 @@ export function Navbar() {
   const [menuPathname, setMenuPathname] = useState("");
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const bottomNavRef = useRef<HTMLElement>(null);
   const chromeHiddenRef = useRef(false);
@@ -369,17 +364,50 @@ export function Navbar() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // Fokus awal masuk ke panel dialog saat drawer dibuka (hamburger tetap
+  // menjadi bagian siklus fokus untuk menutup).
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const raf = window.requestAnimationFrame(() => {
+      const first = panel.querySelector<HTMLElement>(
+        'a[href], button:not([disabled])',
+      );
+      first?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [open]);
+
+  // Jadikan latar belakang (main, footer, bottom nav, skip link) `inert`
+  // selama drawer terbuka. Header tetap aktif karena memuat tombol tutup;
+  // logo & aksi top bar di-`inert` terpisah lewat JSX.
+  useEffect(() => {
+    if (!open) return;
+    return inertOtherBodyChildren([
+      headerRef.current,
+      panelRef.current,
+      backdropRef.current,
+    ]);
+  }, [open]);
+
   // Saat drawer mobile terbuka: kunci scroll body, tangani Esc, dan jaga fokus
   // keyboard tetap di dalam (hamburger + panel) — background tidak ikut fokus.
   useEffect(() => {
     if (!open) return;
 
     const body = document.body;
+    const header = headerRef.current;
     const prevOverflow = body.style.overflow;
     const prevPaddingRight = body.style.paddingRight;
+    const prevHeaderPaddingRight = header?.style.paddingRight ?? "";
     const scrollbar = window.innerWidth - document.documentElement.clientWidth;
     body.style.overflow = "hidden";
-    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
+    if (scrollbar > 0) {
+      body.style.paddingRight = `${scrollbar}px`;
+      // Kompensasi agar isi header tidak bergeser saat scrollbar menghilang.
+      if (header) header.style.paddingRight = `${scrollbar}px`;
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -404,16 +432,15 @@ export function Navbar() {
       const last = focusables[focusables.length - 1];
       const activeEl = document.activeElement as HTMLElement | null;
       if (e.shiftKey) {
-        if (
-          activeEl === first ||
-          (!panel.contains(activeEl) && activeEl !== hamburgerRef.current)
-        ) {
+        if (activeEl === first || !panel.contains(activeEl)) {
           e.preventDefault();
           last.focus();
         }
-      } else if (activeEl === last) {
+      } else if (activeEl === last || activeEl === first) {
+        // Dari tombol tutup (hamburger) Tab maju tetap masuk ke panel, bukan
+        // keluar ke elemen latar.
         e.preventDefault();
-        first.focus();
+        (activeEl === last ? first : focusables[1] ?? first).focus();
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -421,6 +448,7 @@ export function Navbar() {
     return () => {
       body.style.overflow = prevOverflow;
       body.style.paddingRight = prevPaddingRight;
+      if (header) header.style.paddingRight = prevHeaderPaddingRight;
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open, closeMobile]);
@@ -435,20 +463,20 @@ export function Navbar() {
         className={cn(
           "fixed top-0 right-0 left-0 z-[100] transition-[background-color,border-color,box-shadow] duration-300",
           scrolled || open
-            ? "border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-sm shadow-slate-900/5"
+            ? "border-b border-slate-200/80 bg-white/90 shadow-[0_8px_30px_-12px_rgba(15,23,42,0.22)] backdrop-blur-xl"
             : "border-b border-transparent bg-transparent",
         )}
       >
         <motion.nav
           aria-label="Navigasi utama"
-          initial={reduced ? false : { y: -24, opacity: 0 }}
+          initial={introDone || reduced ? false : { y: -16, opacity: 0 }}
           animate={
             navHidden
-              ? { y: reduced ? 0 : -24, opacity: 0 }
+              ? { y: reduced ? 0 : -16, opacity: 0 }
               : { y: 0, opacity: 1 }
           }
           transition={{
-            duration: reduced ? 0 : 0.7,
+            duration: reduced ? 0 : 0.55,
             ease: [0.22, 1, 0.36, 1],
           }}
           className={cn(
@@ -456,14 +484,16 @@ export function Navbar() {
             navHidden && "pointer-events-none",
           )}
         >
-          <Logo
-            height={32}
-            href="/"
-            className="shrink-0"
-            onClick={() => closeMobile()}
-          />
+          <div inert={open || undefined} className="shrink-0">
+            <Logo
+              height={32}
+              href="/"
+              className="min-h-11 shrink-0"
+              onClick={() => closeMobile()}
+            />
+          </div>
 
-          <ul className="hidden items-center gap-0.5 xl:flex">
+          <ul className="hidden items-center gap-1 xl:flex">
             {links.map((item, i) => (
               <DesktopItem
                 key={item.label}
@@ -477,52 +507,66 @@ export function Navbar() {
             ))}
           </ul>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/keranjang"
-              onClick={() => closeMobile()}
-              className="relative grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary"
-              aria-label={`Keranjang belanja${count > 0 ? `, ${count} item` : ""}`}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div
+              inert={open || undefined}
+              className="flex items-center gap-1.5 sm:gap-2"
             >
-              <ShoppingCart className="h-5 w-5" aria-hidden="true" />
-              {ready && count > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
-                  {count > 99 ? "99+" : count}
-                </span>
+              <Link
+                href="/keranjang"
+                onClick={() => closeMobile()}
+                className="relative grid h-11 w-11 place-items-center rounded-xl border border-slate-200/90 bg-white text-slate-700 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/40 hover:text-primary active:scale-95"
+                aria-label={`Keranjang belanja${count > 0 ? `, ${count} item` : ""}`}
+              >
+                <ShoppingCart className="h-5 w-5" aria-hidden="true" />
+                {ready && count > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white ring-2 ring-white"
+                  >
+                    {count > 99 ? "99+" : count}
+                  </span>
+                )}
+              </Link>
+
+              {isAdmin ? (
+                <Link
+                  href="/admin"
+                  onClick={() => closeMobile()}
+                  className={cn(
+                    "h-11 w-11 place-items-center rounded-xl border border-slate-200/90 bg-white text-slate-700 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/40 hover:text-primary active:scale-95",
+                    bottomNavEnabled ? "hidden sm:grid" : "grid",
+                  )}
+                  aria-label="Dashboard admin"
+                  title="Dashboard admin"
+                >
+                  <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
+                </Link>
+              ) : (
+                <Link
+                  href={user ? "/akun" : "/masuk"}
+                  onClick={() => closeMobile()}
+                  className={cn(
+                    "h-11 w-11 place-items-center rounded-xl border border-slate-200/90 bg-white text-slate-700 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/40 hover:text-primary active:scale-95",
+                    bottomNavEnabled ? "hidden sm:grid" : "grid",
+                  )}
+                  aria-label={user ? "Akun saya" : "Masuk akun"}
+                >
+                  <UserRound className="h-5 w-5" aria-hidden="true" />
+                </Link>
               )}
-            </Link>
 
-            {isAdmin ? (
-              <Link
-                href="/admin"
+              <ButtonAnchor
+                href="/kontak"
+                size="sm"
+                variant="primary"
                 onClick={() => closeMobile()}
-                className="hidden h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary sm:grid"
-                aria-label="Dashboard admin"
-                title="Dashboard admin"
+                className="hidden h-11 px-4 shadow-md shadow-primary/25 hover:shadow-lg sm:inline-flex"
               >
-                <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
-              </Link>
-            ) : (
-              <Link
-                href={user ? "/akun" : "/masuk"}
-                onClick={() => closeMobile()}
-                className="hidden h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary sm:grid"
-                aria-label={user ? "Akun saya" : "Masuk akun"}
-              >
-                <UserRound className="h-5 w-5" aria-hidden="true" />
-              </Link>
-            )}
-
-            <ButtonAnchor
-              href="/kontak"
-              size="sm"
-              variant="primary"
-              onClick={() => closeMobile()}
-              className="hidden h-11 sm:inline-flex"
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              Konsultasi
-            </ButtonAnchor>
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Konsultasi
+              </ButtonAnchor>
+            </div>
 
             <button
               ref={hamburgerRef}
@@ -531,7 +575,11 @@ export function Navbar() {
               aria-label={open ? "Tutup menu navigasi" : "Buka menu navigasi"}
               aria-expanded={open}
               aria-controls="menu-mobile"
-              className="grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-secondary transition-colors hover:border-primary/40 hover:text-primary xl:hidden"
+              className={cn(
+                "grid h-11 w-11 place-items-center rounded-xl border border-slate-200/90 bg-white text-slate-700 shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/40 hover:text-primary active:scale-95 xl:hidden",
+                open &&
+                  "border-primary/30 bg-primary-50 text-primary hover:bg-primary-50",
+              )}
             >
               {open ? (
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -542,7 +590,26 @@ export function Navbar() {
           </div>
         </motion.nav>
 
-        {/* Mobile menu — panel scrollable + akordeon untuk item bertingkat. */}
+      </header>
+
+      {/* Backdrop drawer — di luar `<header>` agar tidak terpengaruh
+          `backdrop-filter` dan tidak ikut membesar bersama panel. */}
+      <motion.div
+        ref={backdropRef}
+        aria-hidden="true"
+        initial={false}
+        animate={{ opacity: open ? 1 : 0 }}
+        transition={{ duration: reduced ? 0 : 0.2 }}
+        onClick={() => closeMobile(true)}
+        className={cn(
+          "fixed inset-x-0 top-[4.25rem] bottom-0 z-[90] bg-slate-950/40 backdrop-blur-[2px] xl:hidden",
+          open ? "pointer-events-auto" : "pointer-events-none",
+        )}
+      />
+
+      {/* Mobile menu — panel melayang di bawah top bar + akordeon item
+          bertingkat. Tinggi dibatasi agar backdrop selalu terlihat/terklik. */}
+      <div className="pointer-events-none fixed inset-x-0 top-[4.5rem] z-[95] px-2 sm:px-4 xl:hidden">
         <motion.div
           id="menu-mobile"
           ref={panelRef}
@@ -561,12 +628,14 @@ export function Navbar() {
             ease: [0.22, 1, 0.36, 1],
           }}
           className={cn(
-            "relative z-10 overflow-hidden border-t bg-white xl:hidden",
-            open ? "border-slate-100" : "border-transparent",
+            "mx-auto max-w-xl overflow-hidden rounded-3xl border bg-white shadow-[0_24px_70px_-16px_rgba(15,23,42,0.45)]",
+            open
+              ? "pointer-events-auto border-slate-200/80"
+              : "pointer-events-none border-transparent",
           )}
         >
-          <div className="max-h-[calc(100dvh-4.25rem)] overflow-y-auto overscroll-contain">
-            <div className="mx-auto max-w-6xl px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+          <div className="max-h-[calc(100dvh-5.75rem)] overflow-y-auto overscroll-contain">
+            <div className="px-3 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-4">
               <ul className="flex flex-col">
                 {links.map((item, i) => {
                   const active = isNavItemActive(pathname, item);
@@ -578,10 +647,10 @@ export function Navbar() {
                           onClick={() => closeMobile()}
                           aria-current={ariaCurrent(pathname, item.href, active)}
                           className={cn(
-                            "flex min-h-11 items-center rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:bg-primary-50 hover:text-primary",
+                            "flex min-h-11 items-center rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
                             active
-                              ? "bg-primary-50 text-primary"
-                              : "text-slate-700",
+                              ? "bg-primary-50 font-semibold text-primary"
+                              : "text-slate-700 hover:bg-slate-50 hover:text-secondary",
                           )}
                         >
                           {item.label}
@@ -599,16 +668,17 @@ export function Navbar() {
                         aria-expanded={expanded}
                         aria-controls={submenuId}
                         className={cn(
-                          "flex min-h-11 w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium transition-colors hover:bg-primary-50 hover:text-primary",
-                          active || expanded ? "text-primary" : "text-slate-700",
-                          expanded && "bg-primary-50",
+                          "flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors hover:bg-slate-50 hover:text-secondary",
+                          (active || expanded) && "text-primary",
+                          expanded &&
+                            "bg-primary-50 hover:bg-primary-50 hover:text-primary",
                         )}
                       >
                         {item.label}
                         <ChevronDown
                           className={cn(
-                            "h-4 w-4 transition-transform duration-300",
-                            expanded && "rotate-180",
+                            "h-4 w-4 text-slate-400 transition-transform duration-300",
+                            expanded && "rotate-180 text-primary",
                           )}
                           aria-hidden="true"
                         />
@@ -619,13 +689,20 @@ export function Navbar() {
                         inert={expanded ? undefined : true}
                         className={cn(
                           "grid overflow-hidden transition-all duration-300",
-                          expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                          expanded
+                            ? "grid-rows-[1fr]"
+                            : "grid-rows-[minmax(0,0fr)]",
                         )}
                       >
                         {/* Anak-anak dari `buildNavMenu` (satu sumber dengan dropdown
                             desktop) — sudah memuat tautan ke halaman induk
                             ("Semua Layanan"), jadi TIDAK ditambah lagi di sini. */}
-                        <ul className="ml-3 flex flex-col gap-0.5 overflow-hidden border-l border-slate-100 py-1 pl-3">
+                        <ul
+                          className={cn(
+                            "ml-2.5 flex min-h-0 flex-col gap-0.5 overflow-hidden border-l border-slate-200 pl-2.5 transition-[padding] duration-300",
+                            expanded ? "py-1" : "py-0",
+                          )}
+                        >
                           {item.children.map((child) => {
                             const childActive = isNavChildActive(pathname, child);
                             return (
@@ -639,10 +716,10 @@ export function Navbar() {
                                     childActive,
                                   )}
                                   className={cn(
-                                    "flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-primary-50 hover:text-primary",
+                                    "flex min-h-11 items-center rounded-xl px-3 py-2 text-sm transition-colors",
                                     childActive
                                       ? "bg-primary-50 font-medium text-primary"
-                                      : "text-slate-600",
+                                      : "text-slate-600 hover:bg-slate-50 hover:text-secondary",
                                   )}
                                 >
                                   {child.label}
@@ -656,14 +733,22 @@ export function Navbar() {
                   );
                 })}
               </ul>
-              <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 sm:hidden">
-                <div>
-                  <p className="text-sm font-medium text-slate-700">
-                    Navigasi bawah
-                  </p>
-                  <p className="text-xs leading-snug text-muted">
-                    Tampilkan bilah navigasi cepat di layar HP
-                  </p>
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-3 py-2.5 sm:hidden">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary"
+                  >
+                    <PanelBottom className="h-[18px] w-[18px]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-700">
+                      Navigasi bawah
+                    </p>
+                    <p className="text-xs leading-snug text-muted">
+                      Tampilkan bilah navigasi cepat di layar HP
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -695,7 +780,7 @@ export function Navbar() {
                   <Link
                     href="/admin"
                     onClick={() => closeMobile()}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm font-semibold text-secondary shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/50 hover:text-primary active:scale-[0.98]"
                   >
                     <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
                     Dashboard
@@ -704,7 +789,7 @@ export function Navbar() {
                   <Link
                     href={user ? "/akun" : "/masuk"}
                     onClick={() => closeMobile()}
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm font-semibold text-secondary shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/50 hover:text-primary active:scale-[0.98]"
                   >
                     <UserRound className="h-4 w-4" aria-hidden="true" />
                     {user ? "Akun Saya" : "Masuk"}
@@ -713,7 +798,7 @@ export function Navbar() {
                 <Link
                   href="/keranjang"
                   onClick={() => closeMobile()}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3 py-2.5 text-sm font-semibold text-secondary shadow-sm shadow-slate-900/5 transition-all duration-200 hover:border-primary/40 hover:bg-primary-50/50 hover:text-primary active:scale-[0.98]"
                 >
                   <ShoppingCart className="h-4 w-4" aria-hidden="true" />
                   Keranjang{count > 0 ? ` (${count})` : ""}
@@ -725,7 +810,7 @@ export function Navbar() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => closeMobile()}
-                className="mt-2 w-full"
+                className="mt-2.5 w-full"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
                 Chat via WhatsApp
@@ -733,21 +818,7 @@ export function Navbar() {
             </div>
           </div>
         </motion.div>
-      </header>
-
-      {/* Backdrop di luar `<header>`: `backdrop-filter` pada header menjadikan
-          header containing block untuk `position: fixed`, sehingga backdrop di
-          dalamnya hanya setinggi panel (tidak menutupi sisa viewport). */}
-      {open && (
-        <motion.div
-          aria-hidden="true"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: reduced ? 0 : 0.2 }}
-          onClick={() => closeMobile()}
-          className="fixed inset-x-0 top-[4.25rem] bottom-0 z-[90] bg-slate-950/35 backdrop-blur-[2px] xl:hidden"
-        />
-      )}
+      </div>
 
       <MobileBottomNav
         enabled={bottomNavEnabled}
