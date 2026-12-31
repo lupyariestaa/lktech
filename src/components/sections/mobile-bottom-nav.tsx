@@ -383,25 +383,28 @@ export function MobileBottomNav({
             : undefined
         }
         className={cn(
-          "group relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-[11px] leading-none transition-colors duration-200 min-[360px]:px-1",
+          "group relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 py-1.5 text-[11px] leading-none transition-all duration-200 select-none active:scale-95",
           active
             ? "font-semibold text-primary"
-            : "font-medium text-slate-500 hover:text-primary",
+            : "font-medium text-slate-500 hover:text-primary active:text-primary",
         )}
       >
-        <span
-          className={cn(
-            "grid h-8 w-8 place-items-center rounded-2xl transition-all duration-200",
-            active
-              ? "bg-primary-50 ring-1 ring-primary/15"
-              : "group-hover:bg-slate-100/80",
-          )}
-        >
-          <Icon
-            className="h-[19px] w-[19px]"
-            strokeWidth={active ? 2.4 : 1.9}
-            aria-hidden="true"
-          />
+        {/* Slot ikon setinggi tombol tengah (44px) agar semua label sejajar. */}
+        <span className="grid h-11 w-11 place-items-center">
+          <span
+            className={cn(
+              "grid h-8 w-8 place-items-center rounded-xl transition-all duration-200",
+              active
+                ? "bg-primary-50 text-primary ring-1 ring-primary/15"
+                : "text-slate-500 group-hover:bg-slate-100/80 group-hover:text-primary group-active:bg-slate-100 group-active:text-primary",
+            )}
+          >
+            <Icon
+              className="h-[19px] w-[19px]"
+              strokeWidth={active ? 2.4 : 1.9}
+              aria-hidden="true"
+            />
+          </span>
         </span>
         <span className="max-w-full truncate">{item.label}</span>
       </Link>
@@ -416,44 +419,48 @@ export function MobileBottomNav({
         aria-hidden={inert || sheetOpen ? true : undefined}
         inert={inert || sheetOpen ? true : undefined}
         onFocusCapture={onFocusCapture}
-        className="fixed inset-x-0 bottom-0 z-[80] px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] min-[360px]:px-3 sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-[80] px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] min-[360px]:px-3 sm:hidden [@media(max-height:420px)]:pt-1 [@media(max-height:420px)]:pb-1"
       >
         <div
           ref={barRef}
-          className="relative mx-auto flex max-w-md items-end justify-between gap-0.5 rounded-[1.9rem] border border-slate-200/80 bg-white/90 px-1.5 py-1.5 shadow-[0_18px_45px_-12px_rgba(15,23,42,0.35)] ring-1 ring-white/70 backdrop-blur-xl min-[360px]:px-2"
+          className="relative mx-auto w-full max-w-md rounded-[1.75rem] border border-slate-200/85 bg-white/95 px-1.5 shadow-[0_14px_36px_-14px_rgba(15,23,42,0.32),0_2px_8px_rgba(15,23,42,0.04)] backdrop-blur-xl min-[360px]:px-2"
         >
-          {BOTTOM_NAV_ITEMS.slice(0, 2).map(renderItem)}
+          <div className="grid grid-cols-5 items-stretch">
+            {BOTTOM_NAV_ITEMS.slice(0, 2).map(renderItem)}
 
-          <div className="flex w-[4.25rem] shrink-0 flex-col items-center">
-            <button
-              ref={triggerRef}
-              type="button"
-              onClick={() => setSheetOpen(true)}
-              aria-label="Aksi Cepat"
-              aria-haspopup="dialog"
-              aria-expanded={sheetOpen}
-              aria-controls="quick-actions-sheet"
-              className="-mt-6 grid h-14 w-14 place-items-center rounded-full bg-gradient-to-br from-primary to-primary-dark text-white shadow-[0_12px_28px_-6px_rgba(0,78,223,0.6)] ring-[3px] ring-white transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Zap
-                className={cn(
-                  "h-6 w-6 transition-transform duration-300",
-                  sheetOpen && "rotate-12 scale-110",
-                )}
-                fill="currentColor"
-                fillOpacity={0.22}
+            <div className="flex min-w-0 flex-col items-center justify-center gap-0.5 py-1.5">
+              <span className="grid h-11 w-11 place-items-center">
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  onClick={() => setSheetOpen(true)}
+                  aria-label="Aksi Cepat"
+                  aria-haspopup="dialog"
+                  aria-expanded={sheetOpen}
+                  aria-controls="quick-actions-sheet"
+                  className="grid h-11 w-11 touch-manipulation place-items-center rounded-full bg-gradient-to-br from-primary to-primary-dark text-white shadow-[0_10px_20px_-8px_rgba(0,78,223,0.8)] ring-[3px] ring-primary-50 transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Zap
+                    className={cn(
+                      "h-[22px] w-[22px] transition-transform duration-300",
+                      sheetOpen && "rotate-12 scale-110",
+                    )}
+                    fill="currentColor"
+                    fillOpacity={0.25}
+                    aria-hidden="true"
+                  />
+                </button>
+              </span>
+              <span
+                className="max-w-full truncate text-[11px] leading-none font-semibold tracking-tight text-primary"
                 aria-hidden="true"
-              />
-            </button>
-            <span
-              className="-mt-0.5 text-[10px] leading-none font-semibold tracking-tight text-primary"
-              aria-hidden="true"
-            >
-              Aksi Cepat
-            </span>
-          </div>
+              >
+                Aksi Cepat
+              </span>
+            </div>
 
-          {BOTTOM_NAV_ITEMS.slice(2).map(renderItem)}
+            {BOTTOM_NAV_ITEMS.slice(2).map(renderItem)}
+          </div>
         </div>
       </nav>
 
@@ -481,7 +488,7 @@ export function MobileBottomNav({
           aria-labelledby="quick-actions-title"
           aria-describedby="quick-actions-desc"
           style={{ opacity: 0 }}
-          className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white px-4 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5"
+          className="absolute inset-x-0 bottom-0 mx-auto max-h-[min(88dvh,44rem)] w-full overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-20px_60px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5"
         >
           <div
             aria-hidden="true"
@@ -494,81 +501,89 @@ export function MobileBottomNav({
           >
             <span className="h-1.5 w-11 rounded-full bg-slate-300 transition-colors" />
           </div>
-          <div className="flex items-start justify-between gap-3 px-1">
-            <div>
-              <h2
-                id="quick-actions-title"
-                className="font-display text-xl font-bold text-secondary"
+          <div className="mx-auto w-full max-w-md px-4 min-[420px]:px-5">
+            <div className="flex items-start justify-between gap-3 px-1">
+              <div>
+                <h2
+                  id="quick-actions-title"
+                  className="font-display text-xl font-bold text-secondary"
+                >
+                  Aksi Cepat
+                </h2>
+                <p
+                  id="quick-actions-desc"
+                  className="mt-0.5 text-xs text-muted"
+                >
+                  Pilih langkah cepat berikutnya.
+                </p>
+              </div>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                onClick={closeSheet}
+                aria-label="Tutup Aksi Cepat"
+                className="grid h-11 w-11 shrink-0 touch-manipulation place-items-center rounded-full border border-slate-200 bg-white text-slate-500 transition-all duration-200 hover:bg-slate-50 hover:text-secondary active:scale-95"
               >
-                Aksi Cepat
-              </h2>
-              <p id="quick-actions-desc" className="mt-0.5 text-xs text-muted">
-                Pilih langkah cepat berikutnya.
-              </p>
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              ref={closeButtonRef}
-              type="button"
-              onClick={closeSheet}
-              aria-label="Tutup Aksi Cepat"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-500 transition-all duration-200 hover:bg-slate-50 hover:text-secondary active:scale-95"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </div>
 
-          <ul className="mt-3.5 grid grid-cols-2 gap-2">
-            {QUICK_ACTIONS.map((action) => {
-              const Icon = QUICK_ICONS[action.icon];
-              return (
-                <li key={action.href} className="flex h-full">
-                  <Link
-                    href={action.href}
-                    onClick={closeSheet}
-                    className="group flex h-full min-h-[5.25rem] w-full flex-col items-start gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5 text-left transition-all duration-200 hover:border-primary/30 hover:bg-primary-50/60 active:scale-[0.98] sm:p-3"
-                  >
-                    <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-primary shadow-sm ring-1 ring-slate-200/80 transition-colors group-hover:bg-primary group-hover:text-white group-hover:ring-primary">
-                      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                      {action.href === "/keranjang" && cartCount > 0 && (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white ring-2 ring-white"
-                          >
-                            {cartCount > 99 ? "99+" : cartCount}
-                          </span>
-                          <span className="sr-only">
-                            {cartCount} item di keranjang
-                          </span>
-                        </>
-                      )}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm leading-tight font-semibold text-secondary">
-                        {action.label}
+            <ul className="mt-3.5 grid grid-cols-2 gap-2">
+              {QUICK_ACTIONS.map((action) => {
+                const Icon = QUICK_ICONS[action.icon];
+                return (
+                  <li key={action.href} className="flex h-full">
+                    <Link
+                      href={action.href}
+                      onClick={closeSheet}
+                      className="group flex h-full min-h-[5.25rem] w-full touch-manipulation flex-col items-start gap-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5 text-left transition-all duration-200 hover:border-primary/30 hover:bg-primary-50/60 active:scale-[0.98] sm:p-3"
+                    >
+                      <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-primary shadow-sm ring-1 ring-slate-200/80 transition-colors group-hover:bg-primary group-hover:text-white group-hover:ring-primary">
+                        <Icon
+                          className="h-[18px] w-[18px]"
+                          aria-hidden="true"
+                        />
+                        {action.href === "/keranjang" && cartCount > 0 && (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white ring-2 ring-white"
+                            >
+                              {cartCount > 99 ? "99+" : cartCount}
+                            </span>
+                            <span className="sr-only">
+                              {cartCount} item di keranjang
+                            </span>
+                          </>
+                        )}
                       </span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-muted">
-                        {action.description}
+                      <span className="min-w-0">
+                        <span className="block text-sm leading-tight font-semibold text-secondary">
+                          {action.label}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                          {action.description}
+                        </span>
                       </span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
 
-          <div className="mt-3 border-t border-slate-100 pt-3">
-            <TrackedWaButton
-              location="bottom-nav-quick-actions"
-              href={waLink(WA_MESSAGES.general, settings.whatsapp)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={closeSheet}
-              className="w-full"
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              Chat via WhatsApp
-            </TrackedWaButton>
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <TrackedWaButton
+                location="bottom-nav-quick-actions"
+                href={waLink(WA_MESSAGES.general, settings.whatsapp)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={closeSheet}
+                className="w-full"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Chat via WhatsApp
+              </TrackedWaButton>
+            </div>
           </div>
         </div>
       </div>

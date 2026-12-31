@@ -292,6 +292,106 @@ test.describe("navigasi bawah mobile", () => {
     expect(sheetOverflow).toBeLessThanOrEqual(0);
   });
 
+  test("bar responsif 320–639px: label sejajar, utuh, & Aksi Cepat tidak tumpang tindih", async ({
+    page,
+  }) => {
+    await page.goto("/tentang", { waitUntil: "domcontentloaded" });
+    const nav = bottomNav(page);
+    await expect(nav).toBeVisible();
+
+    for (const width of [320, 360, 390, 440, 639]) {
+      await page.setViewportSize({ width, height: 820 });
+      await expect
+        .poll(async () => {
+          const box = await nav.boundingBox();
+          return box ? Math.abs(box.x + box.width / 2 - width / 2) : 999;
+        })
+        .toBeLessThan(1);
+
+      const metrics = await nav.evaluate((el) => {
+        const bar = el.firstElementChild as HTMLElement;
+        const barRect = bar.getBoundingClientRect();
+        const button = bar.querySelector("button") as HTMLElement;
+        const buttonRect = button.getBoundingClientRect();
+        const centerLabel = button.parentElement!
+          .parentElement!.querySelector(":scope > span:last-child") as HTMLElement;
+        const centerLabelRect = centerLabel.getBoundingClientRect();
+        const linkLabels = Array.from(
+          bar.querySelectorAll("a > span:last-child"),
+        ) as HTMLElement[];
+        return {
+          bar: {
+            left: barRect.left,
+            right: barRect.right,
+            top: barRect.top,
+            bottom: barRect.bottom,
+            width: barRect.width,
+          },
+          buttonBottom: buttonRect.bottom,
+          buttonHeight: buttonRect.height,
+          centerLabel: {
+            text: centerLabel.textContent?.trim(),
+            top: centerLabelRect.top,
+            bottom: centerLabelRect.bottom,
+            scrollWidth: centerLabel.scrollWidth,
+            clientWidth: centerLabel.clientWidth,
+          },
+          linkLabels: linkLabels.map((label) => {
+            const r = label.getBoundingClientRect();
+            return {
+              text: label.textContent?.trim(),
+              top: r.top,
+              bottom: r.bottom,
+              scrollWidth: label.scrollWidth,
+              clientWidth: label.clientWidth,
+            };
+          }),
+          linkHeights: Array.from(bar.querySelectorAll("a")).map(
+            (a) => a.getBoundingClientRect().height,
+          ),
+          overflowX: document.documentElement.scrollWidth - innerWidth,
+        };
+      });
+
+      expect(metrics.overflowX).toBeLessThanOrEqual(0);
+      expect(metrics.bar.right).toBeLessThanOrEqual(width);
+      expect(metrics.bar.width).toBeLessThanOrEqual(448);
+      expect(metrics.bar.left).toBeGreaterThanOrEqual(0);
+      expect(metrics.overflowX).toBeLessThanOrEqual(0);
+
+      // Label tengah tidak menumpuk tombol dan semua label satu garis.
+      expect(metrics.centerLabel.text).toBe("Aksi Cepat");
+      expect(metrics.centerLabel.top).toBeGreaterThanOrEqual(
+        metrics.buttonBottom,
+      );
+      expect(metrics.buttonHeight).toBeGreaterThanOrEqual(44);
+      expect(metrics.centerLabel.bottom).toBeLessThanOrEqual(
+        metrics.bar.bottom,
+      );
+      expect(metrics.centerLabel.scrollWidth).toBeLessThanOrEqual(
+        metrics.centerLabel.clientWidth + 1,
+      );
+
+      const allLabels = [metrics.centerLabel, ...metrics.linkLabels];
+      for (const label of allLabels) {
+        expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+        expect(
+          Math.abs(label.top - metrics.centerLabel.top),
+        ).toBeLessThanOrEqual(1);
+        expect(label.bottom).toBeLessThanOrEqual(metrics.bar.bottom);
+      }
+      for (const height of metrics.linkHeights) {
+        expect(height).toBeGreaterThanOrEqual(44);
+      }
+    }
+
+    // Viewport pendek (landscape): bar tetap utuh di dalam layar.
+    await page.setViewportSize({ width: 568, height: 320 });
+    const shortBox = await nav.boundingBox();
+    expect(shortBox).not.toBeNull();
+    expect(shortBox!.y + shortBox!.height).toBeLessThanOrEqual(320.5);
+  });
+
   test("sheet: aria-describedby, kartu sejajar per baris, dan latar inert", async ({
     page,
   }) => {
