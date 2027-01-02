@@ -91,6 +91,17 @@
   }
 }
 
+/* Kilau shimmer skeleton landing: gradien bergeser halus dari kanan ke kiri.
+   Saat reduced-motion animasi dimatikan dan blok memakai warna dasar statis. */
+@keyframes lk-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 /* ===== Base ===== */
 :root {
   --background: #ffffff;
@@ -191,6 +202,37 @@ p {
     box-shadow: 0 20px 60px -18px rgba(0, 78, 223, 0.55);
   }
 
+  /* Blok skeleton landing (`LandingSkeleton`) — satu gradien
+     berjalan bolak-balik; `background-color` tetap terlihat bila animasi
+     dihentikan. Varian `-dark` dipakai di atas section gelap/CTA biru. */
+  .lk-skeleton {
+    background-color: #e8edf6;
+    background-image: linear-gradient(
+      100deg,
+      #e8edf6 20%,
+      #f5f8fd 40%,
+      #eef3fa 55%,
+      #e8edf6 72%
+    );
+    background-size: 220% 100%;
+    background-repeat: no-repeat;
+    animation: lk-skeleton-shimmer 1.8s ease-in-out infinite;
+  }
+
+  .lk-skeleton-dark {
+    background-color: rgba(255, 255, 255, 0.14);
+    background-image: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.1) 20%,
+      rgba(255, 255, 255, 0.24) 40%,
+      rgba(255, 255, 255, 0.17) 55%,
+      rgba(255, 255, 255, 0.1) 72%
+    );
+    background-size: 220% 100%;
+    background-repeat: no-repeat;
+    animation: lk-skeleton-shimmer 1.8s ease-in-out infinite;
+  }
+
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }
@@ -245,6 +287,13 @@ p {
     transition-duration: 0.001ms !important;
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Skeleton landing tetap tampil sebagai bidang datar tanpa kilau. */
+  .lk-skeleton,
+  .lk-skeleton-dark {
+    animation: none !important;
+    background-image: none !important;
   }
 }
 
